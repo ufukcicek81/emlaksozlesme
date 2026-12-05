@@ -1042,15 +1042,19 @@ function addReminderToCalendar(key) {
   const r = buildReminders().find((x) => x.key === key);
   if (!r) return;
   const title = `${r.icon} ${r.title}`;
+  if (NATIVE && NATIVE.addCalendarEvents) { NATIVE.addCalendarEvents(JSON.stringify([remPayload(r)])); return; }
   if (NATIVE && NATIVE.addCalendarEvent) { NATIVE.addCalendarEvent(title, remDescription(r), isoDay(r.date)); return; }
   const d1 = isoDay(r.date).replace(/-/g, ""), next = new Date(r.date); next.setDate(next.getDate() + 1);
   const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${d1}/${isoDay(next).replace(/-/g, "")}&details=${encodeURIComponent(remDescription(r))}`;
   window.open(url, "_blank", "noopener");
 }
+function remPayload(r) { return { key: r.key, title: `${r.icon} ${r.title}`, desc: remDescription(r), date: isoDay(r.date) }; }
 function icsEscape(s) { return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
 function exportRemindersIcs() {
   const list = buildReminders().filter((r) => !r.done && r.diff >= 0);
   if (!list.length) { toast("Aktarılacak yaklaşan hatırlatma yok.", "info"); return; }
+  // Android uygulamasında doğrudan telefonun Google Takvim'ine yazılır
+  if (NATIVE && NATIVE.addCalendarEvents) { NATIVE.addCalendarEvents(JSON.stringify(list.map(remPayload))); toast(`${list.length} hatırlatma takvime gönderiliyor…`, "info", 2500); return; }
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   const ev = list.map((r) => {
     const d1 = isoDay(r.date).replace(/-/g, ""), n = new Date(r.date); n.setDate(n.getDate() + 1);
@@ -1060,7 +1064,7 @@ function exportRemindersIcs() {
   });
   const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Emlak Sozlesmem//TR", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Emlak Sözleşmem", ...ev, "END:VCALENDAR"].join("\r\n");
   downloadBlob(new Blob([ics], { type: "text/calendar" }), "emlak-hatirlatmalar.ics");
-  toast(`${list.length} hatırlatma takvim dosyasına aktarıldı. Dosyayı açıp takviminize ekleyin.`, "success", 5000);
+  toast(`${list.length} hatırlatma .ics dosyasına aktarıldı. Google Takvim'de (bilgisayardan) Ayarlar > İçe aktar ile yükleyin; telefonda Android uygulamasını kullanın.`, "success", 7000);
 }
 
 /* ---------- Görünüm / gezinme ---------- */
