@@ -34,6 +34,9 @@
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
     <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 20h16"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></symbol>
     <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
@@ -86,7 +89,8 @@
     </div>
     <nav class="sideNav" aria-label="Ana menü">
       <button class="navItem" data-nav="home"><svg class="ic"><use href="#i-home"/></svg><span>Ana Sayfa</span><span class="navCount alert" id="navRemCount"></span></button>
-      <button class="navItem" data-nav="quick"><svg class="ic"><use href="#i-clip"/></svg><span>Portföy Ön Bilgi</span></button>
+      <button class="navItem" data-nav="quick"><svg class="ic"><use href="#i-clip"/></svg><span>Portföyler</span><span class="navCount" id="navPortCount"></span></button>
+      <button class="navItem" data-nav="musteri"><svg class="ic"><use href="#i-user"/></svg><span>Müşteriler</span><span class="navCount" id="navMusCount"></span></button>
       <button class="navItem" data-nav="contract"><svg class="ic"><use href="#i-file"/></svg><span>Sözleşme Hazırla</span></button>
       <button class="navItem" data-nav="archive"><svg class="ic"><use href="#i-box"/></svg><span>Arşiv</span><span class="navCount" id="navArchiveCount"></span></button>
       <button class="navItem" data-nav="cari"><svg class="ic"><use href="#i-wallet"/></svg><span>Kasa / Cari</span></button>
@@ -150,17 +154,18 @@
 
     <section id="view-quick" class="view hide">
       <div class="pageHead">
-        <div><h1>Portföy Ön Bilgi</h1><p>Mal sahibiyle ilk görüşmede taşınmaz bilgilerini topla, tek tuşla sözleşmeye aktar.</p></div>
+        <div><h1>Portföyler</h1><p>Mal sahibiyle görüşmede taşınmaz bilgilerini kaydet, uygun müşterilerle eşleştir, tek tuşla sözleşmeye aktar.</p></div>
         <div class="headActions">
-          <button class="btn ghost" onclick="clearQuickInfo()"><svg class="ic"><use href="#i-plus"/></svg>Yeni Form</button>
+          <button class="btn ghost" onclick="clearQuickInfo()"><svg class="ic"><use href="#i-plus"/></svg>Yeni Portföy</button>
         </div>
       </div>
       <div class="twoCol">
         <div class="card">
-          <div class="cardHead"><h2>Görüşme Formu</h2><span class="chip" id="quickEditState">Yeni kayıt</span></div>
-          <div class="grid2">
+          <div class="cardHead"><h2>Portföy Bilgileri</h2><span class="chip" id="quickEditState">Yeni kayıt</span></div>
+          <div class="grid3">
             <div class="field"><label for="qbDate">Görüşme Tarihi</label><input id="qbDate" placeholder="GG.AA.YYYY" /></div>
             <div class="field"><label for="qbType">Portföy Türü</label><select id="qbType"><option>Satılık</option><option>Kiralık</option><option>Satılık / Kiralık</option></select></div>
+            <div class="field"><label for="qbDurum">Durum</label><select id="qbDurum"><option>Aktif</option><option>Opsiyonlu</option><option>Satıldı</option><option>Kiralandı</option><option>Pasif</option></select></div>
           </div>
           <h3 class="secTitle">Mal Sahibi</h3>
           <div class="grid2">
@@ -175,8 +180,12 @@
             <div class="field"><label for="qbMahalle">Mahalle</label><input id="qbMahalle" /></div>
           </div>
           <div class="grid3">
-            <div class="field"><label for="qbNitelik">Nitelik</label><input id="qbNitelik" placeholder="Daire / arsa / işyeri" /></div>
-            <div class="field"><label for="qbM2OdaKat">m² / Oda / Kat</label><input id="qbM2OdaKat" /></div>
+            <div class="field"><label for="qbNitelik">Nitelik</label><select id="qbNitelik"><option>Konut / Daire</option><option>Müstakil ev / Villa</option><option>Arsa</option><option>Tarla / Bahçe (fındık vb.)</option><option>İşyeri / Dükkan</option><option>Diğer</option></select></div>
+            <div class="field"><label for="qbOda">Oda sayısı</label><input id="qbOda" placeholder="Örn: 3+1" /></div>
+            <div class="field"><label for="qbM2">Alan (m²)</label><input id="qbM2" inputmode="numeric" placeholder="Örn: 120" /></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label for="qbM2OdaKat">Kat / bina yaşı / ek bilgi</label><input id="qbM2OdaKat" placeholder="Örn: 3. kat, 5 yaşında, doğalgaz" /></div>
             <div class="field"><label for="qbAdaParsel">Ada / Parsel / BB</label><input id="qbAdaParsel" /></div>
           </div>
           <div class="field"><label for="qbTapuDurumu">Tapu durumu — ipotek, haciz, şerh, takyidat</label><textarea id="qbTapuDurumu" rows="2"></textarea></div>
@@ -198,13 +207,75 @@
           <div class="formActions">
             <button class="btn primary" onclick="saveQuickInfo()"><svg class="ic"><use href="#i-save"/></svg>Kaydet</button>
             <button class="btn accent" onclick="applyQuickInfoToContract()"><svg class="ic"><use href="#i-arrow"/></svg>Sözleşmeye Aktar</button>
+            <button class="btn ghost" onclick="startYetkiFromPortfoy()">Yetki Sözleşmesi Hazırla</button>
           </div>
+          <div id="qbFiyatGecmisiBox" class="muted small"></div>
+          <div id="portMatches"></div>
         </div>
         <div class="card">
-          <div class="cardHead"><h2>Kayıtlı Ön Bilgiler</h2></div>
-          <div class="searchBox"><svg class="ic"><use href="#i-search"/></svg><input id="quickSearch" placeholder="Mal sahibi veya adres ara" /></div>
-          <div id="quickList" class="recList"></div>
-          <p class="muted small">Ön bilgi kayıtları bu cihazda saklanır.</p>
+          <div class="cardHead"><h2>Kayıtlı Portföyler</h2><button class="linkBtn" onclick="syncCollectionsNow()">Buluttan yenile</button></div>
+          <div class="toolbar">
+            <div class="searchBox grow"><svg class="ic"><use href="#i-search"/></svg><input id="quickSearch" placeholder="Mal sahibi, adres, mahalle" /></div>
+            <select id="portDurumFilter" class="auto"><option value="">Tüm durumlar</option><option value="acik">Aktif + Opsiyonlu</option><option>Aktif</option><option>Opsiyonlu</option><option>Satıldı</option><option>Kiralandı</option><option>Pasif</option></select>
+            <select id="portTurFilter" class="auto"><option value="">Satılık + Kiralık</option><option>Satılık</option><option>Kiralık</option></select>
+          </div>
+          <div id="quickList" class="recList tall"></div>
+          <p class="muted small">Portföyler cihazda ve bulutta saklanır; ofisteki tüm danışmanlar görür.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- MÜŞTERİLER -->
+    <section id="view-musteri" class="view hide">
+      <div class="pageHead">
+        <div><h1>Müşteriler</h1><p>Alıcı ve kiracı adaylarının taleplerini kaydet; uygun portföyler otomatik eşleşsin.</p></div>
+        <div class="headActions"><button class="btn ghost" onclick="clearMusteriForm()"><svg class="ic"><use href="#i-plus"/></svg>Yeni Müşteri</button></div>
+      </div>
+      <div class="twoCol">
+        <div class="card">
+          <div class="cardHead"><h2 id="musFormTitle">Yeni Müşteri</h2><span class="chip" id="musMatchChip"></span></div>
+          <input id="musId" class="hide" />
+          <div class="grid2">
+            <div class="field"><label for="musAd">Ad Soyad</label><input id="musAd" autocomplete="off" /></div>
+            <div class="field"><label for="musTel">Telefon</label><input id="musTel" type="tel" inputmode="tel" /></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label for="musRol">Müşteri tipi</label><select id="musRol"><option>Alıcı</option><option>Kiracı</option><option>Yatırımcı</option></select></div>
+            <div class="field"><label for="musDurum">Durum</label><select id="musDurum"><option>Sıcak</option><option>Ilık</option><option>Soğuk</option><option>Anlaşıldı</option><option>Pasif</option></select></div>
+          </div>
+          <h3 class="secTitle">Talep</h3>
+          <div class="grid2">
+            <div class="field"><label for="musIslem">Aradığı</label><select id="musIslem"><option>Satılık</option><option>Kiralık</option></select></div>
+            <div class="field"><label for="musNitelik">Nitelik</label><select id="musNitelik"><option value="">Farketmez</option><option>Konut / Daire</option><option>Müstakil ev / Villa</option><option>Arsa</option><option>Tarla / Bahçe (fındık vb.)</option><option>İşyeri / Dükkan</option></select></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label for="musMin">En az bütçe</label><input id="musMin" /></div>
+            <div class="field"><label for="musMax">En fazla bütçe</label><input id="musMax" /></div>
+          </div>
+          <div class="field"><label for="musBolge">Bölgeler</label><input id="musBolge" placeholder="Virgülle ayırın: Cumayeri, Çilimli, Merkez" /></div>
+          <div class="grid2">
+            <div class="field"><label for="musOda">En az oda</label><select id="musOda"><option value="">Farketmez</option><option value="1">1+</option><option value="2">2+</option><option value="3">3+</option><option value="4">4+</option><option value="5">5+</option></select></div>
+            <div class="field"><label for="musM2">En az alan (m²)</label><input id="musM2" inputmode="numeric" /></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label for="musSonGorusme">Son görüşme</label><input id="musSonGorusme" placeholder="GG.AA.YYYY" /></div>
+            <div class="field"><label for="musSonrakiArama">Tekrar aranacak tarih</label><input id="musSonrakiArama" placeholder="GG.AA.YYYY (hatırlatma)" /></div>
+          </div>
+          <div class="field"><label for="musNot">Notlar</label><textarea id="musNot" rows="3" placeholder="Örn: Kredi kullanacak, okula yakın istiyor"></textarea></div>
+          <div class="formActions">
+            <button class="btn primary" onclick="saveMusteri(event)"><svg class="ic"><use href="#i-save"/></svg>Kaydet</button>
+            <button class="btn ghost" onclick="clearMusteriForm()">Temizle</button>
+          </div>
+          <div id="musMatches"></div>
+        </div>
+        <div class="card">
+          <div class="cardHead"><h2>Kayıtlı Müşteriler</h2><button class="linkBtn" onclick="syncCollectionsNow()">Buluttan yenile</button></div>
+          <div class="toolbar">
+            <div class="searchBox grow"><svg class="ic"><use href="#i-search"/></svg><input id="musSearch" placeholder="Ad, telefon, bölge, not" /></div>
+            <select id="musFilter" class="auto"><option value="">Aktif müşteriler</option><option value="Satılık">Alıcılar</option><option value="Kiralık">Kiracı adayları</option><option value="hepsi">Hepsi (pasif dahil)</option></select>
+          </div>
+          <div id="musList" class="recList tall"></div>
+          <p class="muted small">Kişisel veriler KVKK kapsamındadır; müşteriden bilgilerinin kaydedilmesi için onay alın.</p>
         </div>
       </div>
     </section>
@@ -705,12 +776,16 @@
   <!-- Mobil alt menü -->
   <nav class="bottomNav" aria-label="Alt menü">
     <button class="navItem" data-nav="home"><svg class="ic"><use href="#i-home"/></svg><span>Ana Sayfa</span><i class="dotBadge" id="bnRemCount"></i></button>
-    <button class="navItem" data-nav="quick"><svg class="ic"><use href="#i-clip"/></svg><span>Ön Bilgi</span></button>
+    <button class="navItem" data-nav="quick"><svg class="ic"><use href="#i-clip"/></svg><span>Portföy</span></button>
+    <button class="navItem" data-nav="musteri"><svg class="ic"><use href="#i-user"/></svg><span>Müşteri</span></button>
     <button class="navItem" data-nav="contract"><svg class="ic"><use href="#i-file"/></svg><span>Sözleşme</span></button>
-    <button class="navItem" data-nav="archive"><svg class="ic"><use href="#i-box"/></svg><span>Arşiv</span></button>
-    <button class="navItem" data-nav="cari"><svg class="ic"><use href="#i-wallet"/></svg><span>Cari</span></button>
-    <button class="navItem adminOnly hide" data-nav="admin"><svg class="ic"><use href="#i-users"/></svg><span>Kullanıcı</span></button>
+    <button class="navItem" id="moreBtn" onclick="toggleMoreMenu()"><svg class="ic"><use href="#i-more"/></svg><span>Daha</span></button>
   </nav>
+  <div class="moreMenu hide" id="moreMenu">
+    <button class="navItem" data-nav="archive"><svg class="ic"><use href="#i-box"/></svg><span>Sözleşme Arşivi</span></button>
+    <button class="navItem" data-nav="cari"><svg class="ic"><use href="#i-wallet"/></svg><span>Kasa / Cari</span></button>
+    <button class="navItem adminOnly hide" data-nav="admin"><svg class="ic"><use href="#i-users"/></svg><span>Kullanıcılar</span></button>
+  </div>
 </div>
 
 <div id="toasts" class="toasts" aria-live="polite"></div>

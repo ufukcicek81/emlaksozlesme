@@ -187,7 +187,7 @@ function setDrafts(arr) { writeJson(DRAFTS_KEY, arr.slice(0, 500)); }
 /* ---------- Tutar alanları ---------- */
 const MONEY_FIELDS = [
   "aylikKira", "depozito", "aidat", "qbBedel", "qbPazarlik", "qbAidat", "qbDepozito",
-  "alimSatimSatisBedeli", "alimSatimKapora", "alimSatimPesinat", "alimSatimTakasBedeli", "kefilAzami", "ayniHesapFiyati", "altinHesapFiyati", "alimSatimCaymaBedeli", "alimSatimCezaiSart", "alimSatimKalanOdeme", "alimSatimHizmetBedeli",
+  "alimSatimSatisBedeli", "alimSatimKapora", "alimSatimPesinat", "alimSatimTakasBedeli", "kefilAzami", "ayniHesapFiyati", "altinHesapFiyati", "musMin", "musMax", "alimSatimCaymaBedeli", "alimSatimCezaiSart", "alimSatimKalanOdeme", "alimSatimHizmetBedeli",
   "yetkiIlanBedeli", "yetkiHizmetBedeli", "yetkiCaymaBedeli", "yetkiCezaiSart",
   "yerGostermeBedel", "yerGostermeHizmetBedeli", "ortaklikHizmetBedeli", "ortaklikCaymaBedeli", "ortaklikCezaiSart", "cariTutar",
 ];
@@ -966,6 +966,11 @@ function buildReminders() {
     if (!dt) continue;
     add({ ref: c.id, kind: "cari", date: dt, icon: c.tur === "gider" ? "📤" : "📥", title: `${CARI_TUR[c.tur] || c.tur}: ${c.tutar || money(c.tutarNum)} — ${c.kategori || ""}`, who: c.kisi, no: c.sozlesmeNo || "", cari: c.id });
   }
+  for (const m of getMusteriList()) {
+    if (!isMusAktif(m)) continue;
+    const dt = parseTrDate(m.musSonrakiArama);
+    if (dt) add({ ref: m.id, kind: "ara", date: dt, icon: "📞", title: `Müşteriyi ara: ${m.musAd}`, who: musTalepOzet(m), phone: m.musTel, mus: m.id });
+  }
   const done = getRemDone();
   return out
     .map((r) => ({ ...r, diff: daysFromToday(r.date), done: done.has(r.key) }))
@@ -1003,14 +1008,14 @@ function renderHome() {
     }
   });
   const kpi = (label, v, cls = "", nav = "") => `<div class="kpi ${cls}"${nav ? ` data-act="hnav" data-to="${nav}" role="button"` : ""}><span>${label}</span><b>${v}</b></div>`;
-  $("homeKpis").innerHTML = kpi("Gecikmiş hatırlatma", late.length, late.length ? "kpiBad" : "", "") + kpi("Önümüzdeki 7 gün", soon7.length, soon7.length ? "kpiWarn" : "") + kpi("Bu ay sözleşme", `${thisMonth}<small> / ${drafts.length} toplam</small>`, "", "archive") + kpi("Bu ay net (cari)", money(gelirAy - giderAy), gelirAy - giderAy < 0 ? "kpiBad" : "", "cari") + kpi("Bekleyen alacak", money(alacak), "", "cari");
+  $("homeKpis").innerHTML = kpi("Gecikmiş hatırlatma", late.length, late.length ? "kpiBad" : "", "") + kpi("Önümüzdeki 7 gün", soon7.length, soon7.length ? "kpiWarn" : "") + kpi("Bu ay sözleşme", `${thisMonth}<small> / ${drafts.length} toplam</small>`, "", "archive") + kpi("Aktif portföy", getQuickList().filter(isPortAcik).length, "", "quick") + kpi("Aktif müşteri", getMusteriList().filter(isMusAktif).length, "", "musteri") + kpi("Bekleyen alacak", money(alacak), "", "cari");
   // Filtre
   document.querySelectorAll("#remFilters [data-rf]").forEach((b) => b.classList.toggle("on", b.dataset.rf === remFilter));
   const list = remFilter === "late" ? late : remFilter === "7" ? soon7 : remFilter === "30" ? soon30 : remFilter === "done" ? all.filter((r) => r.done) : open;
   box.innerHTML = list.length ? list.map((r) => {
     const cls = r.done ? "done" : r.diff < 0 ? "late" : r.diff <= 7 ? "soon" : "";
     const tel = String(r.phone || "").replace(/[^\d+]/g, "");
-    return `<div class="rem ${cls}"><div class="remIcon">${r.icon}</div><div class="remBody"><div class="remTitle">${esc(r.title)}</div><div class="remMeta"><b>${esc(fmtDate(r.date))}</b> • ${esc(remWhen(r.diff))}${r.who ? " • " + esc(r.who) : ""}${r.no ? ` • <span class="mono">${esc(r.no)}</span>` : ""}</div></div><div class="remActions">${tel ? `<a class="iconBtn" href="tel:${esc(tel)}" title="Ara"><svg class="ic"><use href="#i-phone"/></svg></a>` : ""}<button class="iconBtn" title="Takvime ekle" data-act="rcal" data-key="${esc(r.key)}"><svg class="ic"><use href="#i-cal"/></svg></button>${r.cari ? `<button class="btn ghost sm" data-act="rcari" data-id="${esc(r.cari)}">Aç</button>` : `<button class="btn ghost sm" data-act="ropen" data-no="${esc(r.open)}">Aç</button>`}<button class="btn sm ${r.done ? "ghost" : "ok"}" data-act="rdone" data-key="${esc(r.key)}" title="${r.done ? "Geri al" : "Tamamlandı"}"><svg class="ic"><use href="#i-check"/></svg>${r.done ? "Geri al" : ""}</button></div></div>`;
+    return `<div class="rem ${cls}"><div class="remIcon">${r.icon}</div><div class="remBody"><div class="remTitle">${esc(r.title)}</div><div class="remMeta"><b>${esc(fmtDate(r.date))}</b> • ${esc(remWhen(r.diff))}${r.who ? " • " + esc(r.who) : ""}${r.no ? ` • <span class="mono">${esc(r.no)}</span>` : ""}</div></div><div class="remActions">${tel ? `<a class="iconBtn" href="tel:${esc(tel)}" title="Ara"><svg class="ic"><use href="#i-phone"/></svg></a>` : ""}<button class="iconBtn" title="Takvime ekle" data-act="rcal" data-key="${esc(r.key)}"><svg class="ic"><use href="#i-cal"/></svg></button>${r.cari ? `<button class="btn ghost sm" data-act="rcari" data-id="${esc(r.cari)}">Aç</button>` : r.mus ? `<button class="btn ghost sm" data-act="mopen" data-id="${esc(r.mus)}">Aç</button>` : `<button class="btn ghost sm" data-act="ropen" data-no="${esc(r.open)}">Aç</button>`}<button class="btn sm ${r.done ? "ghost" : "ok"}" data-act="rdone" data-key="${esc(r.key)}" title="${r.done ? "Geri al" : "Tamamlandı"}"><svg class="ic"><use href="#i-check"/></svg>${r.done ? "Geri al" : ""}</button></div></div>`;
   }).join("") : `<div class="empty">${remFilter === "done" ? "Tamamlanan hatırlatma yok." : "Bu aralıkta hatırlatma yok. 🎉"}</div>`;
   // Son sözleşmeler
   const rec = $("homeRecent");
@@ -1059,7 +1064,7 @@ function exportRemindersIcs() {
 }
 
 /* ---------- Görünüm / gezinme ---------- */
-const VIEW_TITLES = { home: "Ana Sayfa", quick: "Portföy Ön Bilgi", contract: "Sözleşme", archive: "Arşiv", cari: "Kasa / Cari", admin: "Kullanıcılar" };
+const VIEW_TITLES = { home: "Ana Sayfa", musteri: "Müşteriler", quick: "Portföyler", contract: "Sözleşme", archive: "Arşiv", cari: "Kasa / Cari", admin: "Kullanıcılar" };
 function activateTab(name) {
   const isStep = ["form", "details", "sign"].includes(name);
   const view = isStep ? "contract" : name === "contract" ? "contract" : name;
@@ -1078,10 +1083,14 @@ function activateTab(name) {
   if (view === "contract" && step === "sign") setTimeout(loadSignaturesToCanvas, 60);
   if (view === "archive") { renderSaved(); syncFirebaseToLocal(true); }
   if (view === "cari") { renderCariList(); syncCariFirebaseToLocal(true); }
-  if (view === "quick") renderQuickList();
+  if (view === "quick") { renderQuickList(); renderPortMatches(); syncCollections(true); }
+  if (view === "musteri") { renderMusteriList(); renderMusMatches(); syncCollections(true); }
+  document.querySelector(".moreMenu")?.classList.add("hide");
+  $("moreBtn")?.classList.toggle("active", ["archive", "cari", "admin"].includes(view));
   if (view === "home") renderHome();
   if (view === "admin") loadUsersList();
 }
+function toggleMoreMenu() { document.querySelector(".moreMenu")?.classList.toggle("hide"); }
 function togglePreview(open) {
   document.body.classList.toggle("previewOpen", !!open);
 }
@@ -1219,32 +1228,45 @@ function importJsonFile(file) {
 }
 
 /* ---------- Portföy ön bilgi ---------- */
-const QUICK_FIELDS = ["qbDate", "qbType", "qbOwner", "qbOwnerTel", "qbOwnerAdres", "qbAdres", "qbIlIlce", "qbMahalle", "qbNitelik", "qbM2OdaKat", "qbAdaParsel", "qbTapuDurumu", "qbBedel", "qbPazarlik", "qbAidat", "qbDepozito", "qbDemirbas", "qbKullanimTeslim", "qbImarIskan", "qbAnahtar", "qbIlanIzin", "qbNot"];
+const QUICK_FIELDS = ["qbDate", "qbType", "qbDurum", "qbOwner", "qbOwnerTel", "qbOwnerAdres", "qbAdres", "qbIlIlce", "qbMahalle", "qbNitelik", "qbOda", "qbM2", "qbM2OdaKat", "qbAdaParsel", "qbTapuDurumu", "qbBedel", "qbPazarlik", "qbAidat", "qbDepozito", "qbDemirbas", "qbKullanimTeslim", "qbImarIskan", "qbAnahtar", "qbIlanIzin", "qbNot"];
 let currentQuickId = "";
 function getQuickInfo() { const q = {}; for (const id of QUICK_FIELDS) q[id] = val(id); return q; }
+// Seçim kutusunda olmayan eski değerleri kaybetmeden yerleştirir
+function setValKeep(id, v) {
+  const el = $(id);
+  if (el && el.tagName === "SELECT" && v && ![...el.options].some((o) => o.value === v)) el.add(new Option(v, v));
+  setVal(id, v);
+}
 function setQuickInfo(q) {
   q = q || {};
-  for (const id of QUICK_FIELDS) setVal(id, q[id] || (id === "qbType" ? "Satılık" : ""));
+  for (const id of QUICK_FIELDS) setValKeep(id, q[id] || (id === "qbType" ? "Satılık" : id === "qbDurum" ? "Aktif" : id === "qbNitelik" ? "Konut / Daire" : ""));
   normalizeMoneyFields();
   currentQuickId = q.id || "";
-  if ($("quickEditState")) { $("quickEditState").textContent = currentQuickId ? "Kayıtlı bilgi düzenleniyor" : "Yeni kayıt"; $("quickEditState").classList.toggle("editing", !!currentQuickId); }
+  if ($("quickEditState")) { $("quickEditState").textContent = currentQuickId ? "Kayıtlı portföy düzenleniyor" : "Yeni kayıt"; $("quickEditState").classList.toggle("editing", !!currentQuickId); }
+  const fg = $("qbFiyatGecmisiBox");
+  if (fg) fg.innerHTML = q.qbFiyatGecmisi && q.qbFiyatGecmisi.length ? "<b>Fiyat geçmişi:</b> " + q.qbFiyatGecmisi.map((x) => `${esc(x.tarih)}: ${esc(x.bedel)}`).join(" → ") + ` → <b>şimdi ${esc(q.qbBedel || "-")}</b>` : "";
+  renderPortMatches();
 }
-function blankQuick() { return { qbDate: trDate(), qbIlIlce: OFFICE_DEFAULTS.yer, qbNitelik: "Konut / Daire" }; }
+function blankQuick() { return { qbDate: trDate(), qbIlIlce: OFFICE_DEFAULTS.yer, qbNitelik: "Konut / Daire", qbDurum: "Aktif" }; }
 function clearQuickInfo() {
-  if (QUICK_FIELDS.some((id) => id !== "qbDate" && id !== "qbType" && id !== "qbIlIlce" && id !== "qbNitelik" && val(id).trim()) && !confirm("Form temizlensin mi?")) return;
+  if (QUICK_FIELDS.some((id) => !["qbDate", "qbType", "qbIlIlce", "qbNitelik", "qbDurum"].includes(id) && val(id).trim()) && !confirm("Form temizlensin mi?")) return;
   setQuickInfo(blankQuick());
 }
 function quickNotes(q) {
   return [`Pazarlık payı: ${q.qbPazarlik || "-"}`, `Kullanım/teslim: ${q.qbKullanimTeslim || "-"}`, `İmar/iskân/kredi: ${q.qbImarIskan || "-"}`, `Anahtar/gösterim: ${q.qbAnahtar || "-"}`, `İlan izni: ${q.qbIlanIzin || "-"}`, `Not: ${q.qbNot || "-"}`].join("\n");
 }
 function appendText(oldText, add) { return oldText && !oldText.includes(add) ? oldText + "\n" + add : add; }
-function applyQuickInfoToContract() {
-  const q = getQuickInfo();
-  if (!q.qbOwner && !q.qbAdres) { toast("Önce mal sahibi veya taşınmaz adresini girin.", "warn"); return; }
-  const d = getData();
-  d.party1Name = q.qbOwner || d.party1Name; d.party1Tel = q.qbOwnerTel || d.party1Tel; d.party1Adres = q.qbOwnerAdres || d.party1Adres;
+function portM2OdaKat(q) { return [q.qbM2 ? digitsOnly(q.qbM2) + " m²" : "", q.qbOda, q.qbM2OdaKat].filter(Boolean).join(" / "); }
+function fillPropertyFromPortfoy(d, q) {
   d.tasinmazAdres = q.qbAdres || d.tasinmazAdres; d.ilIlce = q.qbIlIlce || d.ilIlce; d.mahalle = q.qbMahalle || d.mahalle;
-  d.nitelik = q.qbNitelik || d.nitelik; d.m2OdaKat = q.qbM2OdaKat || d.m2OdaKat; d.parselBb = q.qbAdaParsel || d.parselBb; d.tapuTakyidat = q.qbTapuDurumu || d.tapuTakyidat;
+  d.nitelik = q.qbNitelik || d.nitelik; d.m2OdaKat = portM2OdaKat(q) || d.m2OdaKat; d.parselBb = q.qbAdaParsel || d.parselBb; d.tapuTakyidat = q.qbTapuDurumu || d.tapuTakyidat;
+  return d;
+}
+function applyQuickInfoToContract(qIn) {
+  const q = qIn || getQuickInfo();
+  if (!q.qbOwner && !q.qbAdres) { toast("Önce mal sahibi veya taşınmaz adresini girin.", "warn"); return; }
+  const d = fillPropertyFromPortfoy(getData(), q);
+  d.party1Name = q.qbOwner || d.party1Name; d.party1Tel = q.qbOwnerTel || d.party1Tel; d.party1Adres = q.qbOwnerAdres || d.party1Adres;
   const t = normalizeType(d.contractType);
   const notes = quickNotes(q);
   if (t === "kira") {
@@ -1254,6 +1276,9 @@ function applyQuickInfoToContract() {
   if (t === "alimSatim" || t === "satisVaadi") {
     d.alimSatimSatisBedeli = q.qbBedel || d.alimSatimSatisBedeli; d.alimSatimTapuDurumu = q.qbTapuDurumu || d.alimSatimTapuDurumu;
     d.alimSatimTeslimDurumu = q.qbKullanimTeslim || d.alimSatimTeslimDurumu;
+    if (/Tarla|Bahçe/.test(q.qbNitelik || "")) d.alimSatimTasinmazTuru = "Tarım arazisi / bahçe (fındık, zeytin vb.)";
+    else if (/Arsa/.test(q.qbNitelik || "")) d.alimSatimTasinmazTuru = "Arsa / arazi";
+    if (/Tarla|Bahçe/.test(q.qbNitelik || "") && q.qbM2) d.tarimAlan = digitsOnly(q.qbM2) + " m²";
     if (t === "alimSatim") d.alimSatimEkMaddeler = appendText(d.alimSatimEkMaddeler, notes); else d.satisVaadiEkMaddeler = appendText(d.satisVaadiEkMaddeler, notes);
   }
   if (t === "yetkiSatis" || t === "yetkiKiralama") {
@@ -1268,38 +1293,281 @@ function applyQuickInfoToContract() {
   if (t === "ortaklik") d.ortaklikNot = appendText(d.ortaklikNot, notes);
   setData(d);
   activateTab("form");
-  toast("Ön bilgiler " + (labels[t]?.[2] || "sözleşme") + " formuna aktarıldı.", "success");
+  toast("Portföy bilgileri " + (labels[t]?.[2] || "sözleşme") + " formuna aktarıldı.", "success");
 }
-function getQuickList() { return readJson(QUICK_KEY); }
+function startYetkiFromPortfoy() {
+  const q = getQuickInfo();
+  if (!q.qbOwner && !q.qbAdres) { toast("Önce mal sahibi veya adresi girin.", "warn"); return; }
+  if (formHasUserData() && !confirm("Sözleşme formundaki kaydedilmemiş bilgiler temizlenip yetki sözleşmesi hazırlansın mı?")) return;
+  editingExistingNo = "";
+  setData(defaultData(/Kiralık/.test(q.qbType) && !/Satılık/.test(q.qbType) ? "yetkiKiralama" : "yetkiSatis"));
+  applyQuickInfoToContract(q);
+}
+function getQuickList() { return readJson(QUICK_KEY).filter((x) => x && !x.deleted); }
 function saveQuickInfo() {
   const q = getQuickInfo();
   if (!q.qbOwner && !q.qbAdres) { toast("Mal sahibi veya adres girin.", "warn"); return; }
+  const all = readJson(QUICK_KEY);
+  const old = all.find((x) => x.id === currentQuickId);
   q.id = currentQuickId || "PF" + Date.now();
+  q.qbFiyatGecmisi = (old && old.qbFiyatGecmisi) || [];
+  if (old && old.qbBedel && amountOf(old.qbBedel) !== amountOf(q.qbBedel)) q.qbFiyatGecmisi = [...q.qbFiyatGecmisi, { tarih: (old.updatedAt || "").slice(0, 10) || trDate(), bedel: old.qbBedel }].slice(-20);
+  q.olusturanAd = (old && old.olusturanAd) || currentUser?.ad || "";
+  q.olusturanEmail = (old && old.olusturanEmail) || currentUser?.email || "";
   q.updatedAt = nowTr();
-  const arr = getQuickList().filter((x) => x.id !== q.id);
-  arr.unshift(q);
-  writeJson(QUICK_KEY, arr.slice(0, 200));
+  q.updatedAtIso = new Date().toISOString();
+  writeJson(QUICK_KEY, [q, ...all.filter((x) => x.id !== q.id)].slice(0, 1000));
   setQuickInfo(q);
   renderQuickList();
-  toast("Ön bilgi kaydedildi.", "success");
+  renderHomeSoon();
+  pushRecord("portfoy", q).then((ok) => toast(ok ? "Portföy kaydedildi." : "Portföy cihazda kaydedildi; buluta yazılamadı.", ok ? "success" : "warn"));
 }
+function portDurumClass(d) { return /Aktif/.test(d || "Aktif") ? "ok" : /Opsiyon/.test(d) ? "warn" : "off"; }
+function portOzet(q) { return [q.qbType, q.qbNitelik, q.qbOda, q.qbM2 ? digitsOnly(q.qbM2) + " m²" : "", [q.qbMahalle, q.qbIlIlce].filter(Boolean).join(", ")].filter(Boolean).join(" • "); }
 function renderQuickList() {
   const el = $("quickList");
+  if ($("navPortCount")) $("navPortCount").textContent = getQuickList().filter((q) => isPortAcik(q)).length || "";
   if (!el) return;
-  const qs = trLower(val("quickSearch"));
-  const all = getQuickList();
-  const arr = all.filter((q) => !qs || trLower([q.qbOwner, q.qbAdres, q.qbMahalle, q.qbOwnerTel].join(" ")).includes(qs));
-  if (!arr.length) { el.innerHTML = `<div class="empty">${all.length ? "Sonuç yok." : "Henüz ön bilgi kaydı yok."}</div>`; return; }
-  el.innerHTML = arr.map((q) => `<div class="rec"><div class="recMain"><div><div class="recTitle">${esc(q.qbOwner || "Portföy")}</div><div class="recMeta">${esc(q.qbType || "-")} • ${esc(q.qbBedel || "-")} • ${esc(q.updatedAt || "")}</div>${q.qbAdres ? `<div class="recDesc">${esc(q.qbAdres)}</div>` : ""}</div></div><div class="recActions"><button class="btn ghost sm" data-act="qopen" data-id="${esc(q.id)}">Aç</button><button class="btn accent sm" data-act="qapply" data-id="${esc(q.id)}">Aktar</button><button class="btn ghost sm danger" data-act="qdel" data-id="${esc(q.id)}">Sil</button></div></div>`).join("");
+  const qs = trLower(val("quickSearch")), df = val("portDurumFilter"), tf = val("portTurFilter");
+  const all = getQuickList().sort((a, b) => parseSyncTime(b) - parseSyncTime(a));
+  const arr = all.filter((q) => (!qs || trLower([q.qbOwner, q.qbAdres, q.qbMahalle, q.qbIlIlce, q.qbOwnerTel, q.qbNot].join(" ")).includes(qs))
+    && (!df || (df === "acik" ? isPortAcik(q) : (q.qbDurum || "Aktif") === df)) && (!tf || (q.qbType || "").includes(tf)));
+  if (!arr.length) { el.innerHTML = `<div class="empty">${all.length ? "Sonuç yok." : "Henüz portföy yok."}</div>`; return; }
+  const musList = getMusteriList();
+  el.innerHTML = arr.map((q) => {
+    const n = isPortAcik(q) ? musList.filter((m) => isMusAktif(m) && matchScore(m, q)).length : 0;
+    return `<div class="rec"><div class="recMain"><div><div class="recTitle"><span class="pill ${portDurumClass(q.qbDurum)}">${esc(q.qbDurum || "Aktif")}</span>${esc(q.qbOwner || "Portföy")} <span class="amount">${esc(q.qbBedel || "")}</span></div><div class="recMeta">${esc(portOzet(q))}</div>${q.qbAdres ? `<div class="recDesc">${esc(q.qbAdres)}</div>` : ""}</div></div><div class="recActions">${n ? `<button class="btn ok sm" data-act="qmatch" data-id="${esc(q.id)}">${n} müşteri</button>` : ""}<button class="btn ghost sm" data-act="qopen" data-id="${esc(q.id)}">Aç</button><button class="btn accent sm" data-act="qapply" data-id="${esc(q.id)}">Aktar</button><button class="btn ghost sm danger" data-act="qdel" data-id="${esc(q.id)}">Sil</button></div></div>`;
+  }).join("");
 }
 function loadQuickInfo(id) { const q = getQuickList().find((x) => x.id === id); if (q) { setQuickInfo(q); window.scrollTo({ top: 0, behavior: "smooth" }); } return q; }
 function deleteQuickInfo(id) {
   const q = getQuickList().find((x) => x.id === id);
-  if (!q || !confirm((q.qbOwner || "Kayıt") + " ön bilgisi silinsin mi?")) return;
-  writeJson(QUICK_KEY, getQuickList().filter((x) => x.id !== id));
+  if (!q || !confirm((q.qbOwner || "Kayıt") + " portföyü silinsin mi?")) return;
+  removeRecord("portfoy", id);
   if (currentQuickId === id) setQuickInfo(blankQuick());
   renderQuickList();
 }
+
+/* ---------- Müşteriler ---------- */
+const MUS_KEY = "emlakMusteriler";
+const MUS_FIELDS = ["musAd", "musTel", "musRol", "musDurum", "musIslem", "musNitelik", "musMin", "musMax", "musBolge", "musOda", "musM2", "musSonGorusme", "musSonrakiArama", "musNot"];
+function getMusteriList() { return readJson(MUS_KEY).filter((x) => x && !x.deleted); }
+function getMusteriForm() { const m = { id: val("musId") }; for (const id of MUS_FIELDS) m[id] = val(id); return m; }
+function isMusAktif(m) { return !/Pasif|Anlaşıldı/.test(m.musDurum || ""); }
+function isPortAcik(q) { return /Aktif|Opsiyon/.test(q.qbDurum || "Aktif"); }
+function clearMusteriForm() {
+  setVal("musId", "");
+  MUS_FIELDS.forEach((id) => setVal(id, ""));
+  setVal("musRol", "Alıcı"); setVal("musDurum", "Sıcak"); setVal("musIslem", "Satılık"); setVal("musSonGorusme", trDate());
+  if ($("musFormTitle")) $("musFormTitle").textContent = "Yeni Müşteri";
+  renderMusMatches();
+}
+function setMusteriForm(m) {
+  setVal("musId", m.id);
+  MUS_FIELDS.forEach((id) => setValKeep(id, m[id] || ""));
+  normalizeMoneyFields();
+  if ($("musFormTitle")) $("musFormTitle").textContent = m.musAd || "Müşteri";
+  renderMusMatches();
+}
+function saveMusteri(ev) {
+  const m = getMusteriForm();
+  if (!m.musAd.trim()) { toast("Müşterinin adını girin.", "warn"); return; }
+  const all = readJson(MUS_KEY), old = all.find((x) => x.id === m.id);
+  m.id = m.id || "MS" + Date.now().toString(36).toUpperCase();
+  m.gosterilenler = (old && old.gosterilenler) || [];
+  m.olusturanAd = (old && old.olusturanAd) || currentUser?.ad || "";
+  m.olusturanEmail = (old && old.olusturanEmail) || currentUser?.email || "";
+  m.updatedAt = nowTr();
+  m.updatedAtIso = new Date().toISOString();
+  writeJson(MUS_KEY, [m, ...all.filter((x) => x.id !== m.id)].slice(0, 2000));
+  setMusteriForm(m);
+  renderMusteriList();
+  renderQuickList();
+  renderHomeSoon();
+  pushRecord("musteri", m).then((ok) => toast(ok ? "Müşteri kaydedildi." : "Müşteri cihazda kaydedildi; buluta yazılamadı.", ok ? "success" : "warn"));
+}
+function deleteMusteri(id) {
+  const m = getMusteriList().find((x) => x.id === id);
+  if (!m || !confirm(`${m.musAd} silinsin mi?`)) return;
+  removeRecord("musteri", id);
+  if (val("musId") === id) clearMusteriForm();
+  renderMusteriList();
+  renderQuickList();
+}
+function openMusteri(id, scrollToMatches) {
+  const m = getMusteriList().find((x) => x.id === id);
+  if (!m) return;
+  activateTab("musteri");
+  setMusteriForm(m);
+  setTimeout(() => (scrollToMatches ? $("musMatches") : $("musAd"))?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+}
+function musTalepOzet(m) {
+  const butce = m.musMin || m.musMax ? [m.musMin, m.musMax].filter(Boolean).join(" – ") : "";
+  return [m.musIslem, m.musNitelik, butce, m.musBolge, m.musOda ? m.musOda + "+ oda" : "", m.musM2 ? m.musM2 + "+ m²" : ""].filter(Boolean).join(" • ");
+}
+function waNumber(tel) {
+  let d = digitsOnly(tel);
+  if (d.startsWith("0")) d = "90" + d.slice(1);
+  else if (d.length === 10 && d.startsWith("5")) d = "90" + d;
+  return d;
+}
+function telLinks(tel, text) {
+  const t = String(tel || "").replace(/[^\d+]/g, "");
+  if (!t) return "";
+  return `<a class="iconBtn" href="tel:${esc(t)}" title="Ara"><svg class="ic"><use href="#i-phone"/></svg></a><a class="iconBtn wa" href="https://wa.me/${esc(waNumber(tel))}${text ? "?text=" + encodeURIComponent(text) : ""}" target="_blank" rel="noopener" title="WhatsApp">WA</a>`;
+}
+function renderMusteriList() {
+  const el = $("musList");
+  if ($("navMusCount")) $("navMusCount").textContent = getMusteriList().filter(isMusAktif).length || "";
+  if (!el) return;
+  const qs = trLower(val("musSearch")), f = val("musFilter");
+  const all = getMusteriList().sort((a, b) => parseSyncTime(b) - parseSyncTime(a));
+  const ports = getQuickList().filter(isPortAcik);
+  const arr = all.filter((m) => (f === "hepsi" || isMusAktif(m)) && (!f || f === "hepsi" || m.musIslem === f) && (!qs || trLower([m.musAd, m.musTel, m.musBolge, m.musNot, m.musNitelik].join(" ")).includes(qs)));
+  if (!arr.length) { el.innerHTML = `<div class="empty">${all.length ? "Sonuç yok." : "Henüz müşteri yok."}</div>`; return; }
+  el.innerHTML = arr.map((m) => {
+    const n = ports.filter((q) => matchScore(m, q)).length;
+    const sonraki = parseTrDate(m.musSonrakiArama);
+    const gec = sonraki && daysFromToday(sonraki) < 0;
+    return `<div class="rec"><div class="recMain"><div><div class="recTitle"><span class="pill ${/Sıcak/.test(m.musDurum) ? "gider" : /Ilık/.test(m.musDurum) ? "alacak" : "role"}">${esc(m.musDurum || "")}</span>${esc(m.musAd)} <span class="muted small">${esc(m.musRol || "")}</span></div><div class="recMeta">${esc(musTalepOzet(m))}</div><div class="recDesc">${m.musTel ? esc(m.musTel) : ""}${m.musSonrakiArama ? ` • <span class="${gec ? "lateText" : ""}">Aranacak: ${esc(m.musSonrakiArama)}</span>` : ""}</div></div></div><div class="recActions">${telLinks(m.musTel)}${n ? `<button class="btn ok sm" data-act="mmatch" data-id="${esc(m.id)}">${n} portföy</button>` : ""}<button class="btn ghost sm" data-act="mopen" data-id="${esc(m.id)}">Aç</button><button class="btn ghost sm danger" data-act="mdel" data-id="${esc(m.id)}">Sil</button></div></div>`;
+  }).join("");
+}
+
+/* ---------- Portföy – müşteri eşleştirme ---------- */
+function nitelikKategori(t) {
+  t = trLower(t);
+  if (/tarla|bahçe|bahce|fındık|zeytin|tarım|bağ/.test(t)) return "tarim";
+  if (/arsa/.test(t)) return "arsa";
+  if (/villa|müstakil/.test(t)) return "mustakil";
+  if (/işyeri|dükkan|ofis|depo|mağaza|fabrika/.test(t)) return "isyeri";
+  if (/daire|konut|rezidans|apartman/.test(t)) return "konut";
+  return "";
+}
+function odaSayisi(s) { const m = String(s || "").match(/(\d+)\s*\+/) || String(s || "").match(/^\s*(\d+)/); return m ? +m[1] : 0; }
+// Uygun değilse null; uygunsa puan ve gerekçeler
+function matchScore(m, q) {
+  if (!isPortAcik(q)) return null;
+  const islem = m.musIslem || "Satılık";
+  if (!(q.qbType || "Satılık").includes(islem)) return null;
+  const reasons = [], misses = [];
+  let score = 40;
+  const price = amountOf(q.qbBedel), min = amountOf(m.musMin), max = amountOf(m.musMax);
+  if (price && max && price > max * 1.1) return null;
+  if (price && min && price < min * 0.6) return null;
+  if (price && max) { if (price <= max) { score += 20; reasons.push("Bütçe uygun"); } else { score += 5; misses.push(`Bütçenin %${Math.round((price / max - 1) * 100)} üstünde`); } }
+  if (m.musNitelik) {
+    if (nitelikKategori(m.musNitelik) !== nitelikKategori(q.qbNitelik)) return null;
+    score += 15; reasons.push(q.qbNitelik);
+  }
+  const bolgeler = String(m.musBolge || "").split(/[,;\n]/).map((x) => trLower(x).trim()).filter(Boolean);
+  if (bolgeler.length) {
+    const yer = trLower([q.qbIlIlce, q.qbMahalle, q.qbAdres].join(" "));
+    const hit = bolgeler.find((b) => yer.includes(b));
+    if (hit) { score += 20; reasons.push("Bölge: " + hit); } else { score -= 10; misses.push("Bölge farklı"); }
+  }
+  if (m.musOda) {
+    const n = odaSayisi(q.qbOda);
+    if (n && n < +m.musOda) return null;
+    if (n) { score += 5; reasons.push(q.qbOda); }
+  }
+  if (m.musM2) {
+    const a = parseInt(digitsOnly(q.qbM2), 10) || 0;
+    if (a && a < +digitsOnly(m.musM2) * 0.9) return null;
+    if (a) { score += 5; reasons.push(a + " m²"); }
+  }
+  return { score: Math.max(5, Math.min(100, score)), reasons, misses };
+}
+function matchBadge(r) { return `<span class="matchScore ${r.score >= 75 ? "hi" : r.score >= 50 ? "mid" : ""}">%${r.score}</span>`; }
+function portfoyMesaji(q) {
+  return [`${q.qbType || ""} ${q.qbNitelik || ""}`.trim(), [q.qbMahalle, q.qbIlIlce].filter(Boolean).join(", "), [q.qbOda, q.qbM2 ? digitsOnly(q.qbM2) + " m²" : "", q.qbM2OdaKat].filter(Boolean).join(" • "), q.qbBedel ? "Fiyat: " + q.qbBedel : "", "", `${val("ofisAdi") || OFFICE_DEFAULTS.ofisAdi} – ${val("ofisYetkili") || OFFICE_DEFAULTS.ofisYetkili} ${val("ofisTel") || OFFICE_DEFAULTS.ofisTel}`].filter((x, i) => x || i === 4).join("\n");
+}
+let musMatchTimer, portMatchTimer;
+function renderMusMatches() {
+  const box = $("musMatches");
+  if (!box) return;
+  const m = getMusteriForm();
+  if (!m.musAd && !m.musMax && !m.musBolge) { box.innerHTML = ""; if ($("musMatchChip")) $("musMatchChip").textContent = ""; return; }
+  const list = getQuickList().map((q) => ({ q, r: matchScore(m, q) })).filter((x) => x.r).sort((a, b) => b.r.score - a.r.score);
+  const saved = getMusteriList().find((x) => x.id === m.id);
+  const shown = new Map(((saved && saved.gosterilenler) || []).map((g) => [g.portId, g.tarih]));
+  if ($("musMatchChip")) { $("musMatchChip").textContent = list.length ? `${list.length} uygun portföy` : "Uygun portföy yok"; $("musMatchChip").classList.toggle("editing", list.length > 0); }
+  box.innerHTML = `<h3 class="secTitle">Uygun portföyler (${list.length})</h3>` + (list.length ? list.slice(0, 20).map(({ q, r }) => `<div class="match">${matchBadge(r)}<div class="matchBody"><div class="recTitle">${esc(portOzet(q))}</div><div class="recMeta"><b>${esc(q.qbBedel || "-")}</b> • ${esc(q.qbOwner || "")}${shown.has(q.id) ? ` • <span class="okText">✓ gösterildi ${esc(shown.get(q.id))}</span>` : ""}</div><div class="matchTags">${r.reasons.map((x) => `<span class="tagOk">${esc(x)}</span>`).join("")}${r.misses.map((x) => `<span class="tagNo">${esc(x)}</span>`).join("")}</div></div><div class="recActions">${m.musTel ? `<a class="btn ghost sm" href="https://wa.me/${esc(waNumber(m.musTel))}?text=${encodeURIComponent("Merhaba " + m.musAd + ", aradığınız kriterlere uygun bir portföyümüz var:\n\n" + portfoyMesaji(q))}" target="_blank" rel="noopener">WhatsApp'la gönder</a>` : ""}<button class="btn ghost sm" data-act="qopenTab" data-id="${esc(q.id)}">Portföy</button><button class="btn accent sm" data-act="yg" data-mus="${esc(m.id)}" data-port="${esc(q.id)}">Yer gösterme belgesi</button></div></div>`).join("") : '<div class="empty">Bu talebe uygun aktif portföy yok. Bütçe veya bölgeyi genişletmeyi deneyin.</div>');
+}
+function renderPortMatches() {
+  const box = $("portMatches");
+  if (!box) return;
+  const q = { ...getQuickInfo(), id: currentQuickId };
+  if (!q.qbBedel && !q.qbAdres && !q.qbMahalle) { box.innerHTML = ""; return; }
+  const list = getMusteriList().filter(isMusAktif).map((m) => ({ m, r: matchScore(m, q) })).filter((x) => x.r).sort((a, b) => b.r.score - a.r.score);
+  box.innerHTML = `<h3 class="secTitle">Bu portföye uygun müşteriler (${list.length})</h3>` + (list.length ? list.slice(0, 20).map(({ m, r }) => `<div class="match">${matchBadge(r)}<div class="matchBody"><div class="recTitle">${esc(m.musAd)} <span class="muted small">${esc(m.musDurum || "")}</span></div><div class="recMeta">${esc(musTalepOzet(m))}</div><div class="matchTags">${r.reasons.map((x) => `<span class="tagOk">${esc(x)}</span>`).join("")}${r.misses.map((x) => `<span class="tagNo">${esc(x)}</span>`).join("")}</div></div><div class="recActions">${telLinks(m.musTel, "Merhaba " + m.musAd + ", aradığınız kriterlere uygun bir portföyümüz var:\n\n" + portfoyMesaji(q))}<button class="btn ghost sm" data-act="mopen" data-id="${esc(m.id)}">Müşteri</button>${currentQuickId ? `<button class="btn accent sm" data-act="yg" data-mus="${esc(m.id)}" data-port="${esc(currentQuickId)}">Yer gösterme</button>` : ""}</div></div>`).join("") : '<div class="empty">Bu portföye uygun aktif müşteri yok.</div>');
+}
+function startYerGostermeFor(musId, portId) {
+  const m = getMusteriList().find((x) => x.id === musId), q = getQuickList().find((x) => x.id === portId);
+  if (!m || !q) { toast("Önce müşteriyi ve portföyü kaydedin.", "warn"); return; }
+  if (formHasUserData() && !confirm("Sözleşme formundaki kaydedilmemiş bilgiler temizlenip yer gösterme belgesi hazırlansın mı?")) return;
+  editingExistingNo = "";
+  const d = fillPropertyFromPortfoy(defaultData("yerGosterme"), q);
+  d.party1Name = val("ofisAdi") || OFFICE_DEFAULTS.ofisAdi; d.party1Tel = val("ofisTel") || OFFICE_DEFAULTS.ofisTel; d.party1Adres = val("ofisAdres") || OFFICE_DEFAULTS.yer;
+  d.party2Name = m.musAd; d.party2Tel = m.musTel;
+  d.yerGostermeAmac = m.musIslem === "Kiralık" ? "Kiralama" : "Satın alma";
+  d.yerGostermeBedel = q.qbBedel || "";
+  d.yerGostermeTarihi = trDate();
+  setData(d);
+  // Müşteri kartına "gösterildi" kaydı
+  const all = readJson(MUS_KEY), rec = all.find((x) => x.id === musId);
+  if (rec) {
+    rec.gosterilenler = [...(rec.gosterilenler || []).filter((g) => g.portId !== portId), { portId, tarih: trDate() }];
+    rec.musSonGorusme = trDate();
+    rec.updatedAt = nowTr(); rec.updatedAtIso = new Date().toISOString();
+    writeJson(MUS_KEY, all);
+    pushRecord("musteri", rec);
+  }
+  activateTab("form");
+  toast("Yer gösterme belgesi hazırlandı. Müşteriye imzalatıp kaydedin.", "success", 4500);
+}
+
+/* ---------- Portföy ve müşteri bulut eşitlemesi ---------- */
+const CRM_COLLS = { portfoy: { key: QUICK_KEY, remote: "portfoyler" }, musteri: { key: MUS_KEY, remote: "musteriler" } };
+async function pushRecord(coll, rec) {
+  try { const { db, fs } = await firebaseDb(); await fs.setDoc(fs.doc(db, CRM_COLLS[coll].remote, rec.id), rec); return true; }
+  catch (e) { console.warn("Bulut kaydı yapılamadı", coll, e); return false; }
+}
+// Silinen kayıt bulutta "deleted" işaretiyle tutulur ki diğer cihazlarda geri gelmesin
+function removeRecord(coll, id) {
+  const c = CRM_COLLS[coll];
+  writeJson(c.key, readJson(c.key).filter((x) => x.id !== id));
+  pushRecord(coll, { id, deleted: true, updatedAtIso: new Date().toISOString() });
+}
+async function syncCollection(coll) {
+  const c = CRM_COLLS[coll];
+  const { db, fs } = await firebaseDb();
+  const snap = await fs.getDocs(fs.collection(db, c.remote));
+  const remote = new Map();
+  snap.forEach((d) => remote.set(d.id, { ...d.data(), id: d.id }));
+  const local = new Map(readJson(c.key).map((x) => [x.id, x]));
+  const merged = new Map();
+  const ids = new Set([...local.keys(), ...remote.keys()]);
+  const toPush = [];
+  ids.forEach((id) => {
+    const l = local.get(id), r = remote.get(id);
+    if (l && (!r || parseSyncTime(l) > parseSyncTime(r))) { if (!l.deleted) merged.set(id, l); toPush.push(l); }
+    else if (r && !r.deleted) merged.set(id, r);
+  });
+  writeJson(c.key, [...merged.values()].sort((a, b) => parseSyncTime(b) - parseSyncTime(a)));
+  await Promise.all(toPush.map((x) => pushRecord(coll, x)));
+  return merged.size;
+}
+async function syncCollections(silent = true) {
+  try {
+    const [p, m] = await Promise.all([syncCollection("portfoy"), syncCollection("musteri")]);
+    renderQuickList(); renderMusteriList(); renderMusMatches(); renderPortMatches(); renderHomeSoon();
+    if (!silent) toast(`Eşitlendi: ${p} portföy, ${m} müşteri.`, "success");
+  } catch (e) {
+    console.warn("Portföy/müşteri eşitlemesi yapılamadı", e);
+    if (!silent) toast("Bulut eşitlemesi yapılamadı: " + e.message, "error");
+  }
+}
+function syncCollectionsNow() { syncCollections(false); }
 
 /* ---------- Firebase ---------- */
 const FIREBASE_SETTINGS = {
@@ -1908,6 +2176,7 @@ async function initAuthGate() {
         applyRoleVisibility();
         syncFirebaseToLocal(true).then(() => { if (!editingExistingNo) { setVal("sozlesmeNo", nextContractNo(val("contractType"))); render(); } });
         syncCariFirebaseToLocal(true);
+        syncCollections(true);
         loadRemoteDanismanlar();
       } catch (e) {
         console.warn("Profil yüklenemedi", e);
@@ -1979,6 +2248,9 @@ function bindEvents() {
     const id = e.target.id;
     if (id === "archiveSearch") renderSaved();
     else if (id === "quickSearch") renderQuickList();
+    else if (id === "musSearch") renderMusteriList();
+    else if (QUICK_FIELDS.includes(id)) { clearTimeout(portMatchTimer); portMatchTimer = setTimeout(renderPortMatches, 250); }
+    else if (MUS_FIELDS.includes(id)) { clearTimeout(musMatchTimer); musMatchTimer = setTimeout(renderMusMatches, 250); }
     else if (id === "cariSearch") renderCariList();
     else if (e.target.dataset && e.target.dataset.ti !== undefined) {
       const a = getTaksitler(), i = +e.target.dataset.ti, k = e.target.dataset.tk;
@@ -2007,6 +2279,10 @@ function bindEvents() {
     else if (id === "tgTur") render();
     else if (id === "alimSatimYerlesik") { renderTaksitEditor(); render(); }
     else if (id === "archiveType") renderSaved();
+    else if (id === "musFilter") renderMusteriList();
+    else if (id === "portDurumFilter" || id === "portTurFilter") renderQuickList();
+    else if (QUICK_FIELDS.includes(id)) renderPortMatches();
+    else if (MUS_FIELDS.includes(id)) renderMusMatches();
     else if (id === "cariTypeFilter" || id === "cariAgentFilter") renderCariList();
     else if (id === "importFile") { const f = e.target.files[0]; if (f) importJsonFile(f); e.target.value = ""; }
     else if (CONTRACT_FIELD_SET.has(id)) scheduleRender();
@@ -2033,6 +2309,12 @@ function bindEvents() {
     else if (act === "qopen") loadQuickInfo(id);
     else if (act === "qapply") { if (loadQuickInfo(id)) applyQuickInfoToContract(); }
     else if (act === "qdel") deleteQuickInfo(id);
+    else if (act === "qopenTab") { activateTab("quick"); loadQuickInfo(id); }
+    else if (act === "qmatch") { if (loadQuickInfo(id)) setTimeout(() => $("portMatches")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }
+    else if (act === "mopen") openMusteri(id);
+    else if (act === "mmatch") openMusteri(id, true);
+    else if (act === "mdel") deleteMusteri(id);
+    else if (act === "yg") startYerGostermeFor(b.dataset.mus, b.dataset.port);
     else if (act === "copen") editCari(id);
     else if (act === "cdel") deleteCari(id);
     else if (act === "utoggle") toggleUserActive(id, b.dataset.active === "1");
@@ -2073,6 +2355,8 @@ function registerServiceWorker() {
   clearCariForm();
   renderSaved();
   renderQuickList();
+  clearMusteriForm();
+  renderMusteriList();
   activateTab("home");
   initAuthGate();
   registerServiceWorker();
