@@ -12,7 +12,7 @@
 <title>Emlak Sözleşmem</title>
 <link rel="stylesheet" href="assets/app.css?v=20261025" />
 </head>
-<body data-view="quick" data-step="form">
+<body data-view="home" data-step="form">
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
@@ -34,6 +34,11 @@
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
     <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 20h16"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></symbol>
   </defs>
 </svg>
 
@@ -80,6 +85,7 @@
       </div>
     </div>
     <nav class="sideNav" aria-label="Ana menü">
+      <button class="navItem" data-nav="home"><svg class="ic"><use href="#i-home"/></svg><span>Ana Sayfa</span><span class="navCount alert" id="navRemCount"></span></button>
       <button class="navItem" data-nav="quick"><svg class="ic"><use href="#i-clip"/></svg><span>Portföy Ön Bilgi</span></button>
       <button class="navItem" data-nav="contract"><svg class="ic"><use href="#i-file"/></svg><span>Sözleşme Hazırla</span></button>
       <button class="navItem" data-nav="archive"><svg class="ic"><use href="#i-box"/></svg><span>Arşiv</span><span class="navCount" id="navArchiveCount"></span></button>
@@ -100,12 +106,49 @@
     <!-- Mobil üst bar -->
     <header class="mobileBar">
       <img src="tasdemir-sozlesme-logo.jpg" alt="" class="mobileLogo" />
-      <div class="mobileTitle" id="mobileTitle">Portföy Ön Bilgi</div>
+      <div class="mobileTitle" id="mobileTitle">Ana Sayfa</div>
       <button class="iconBtn light hide" id="mobileLogout" title="Çıkış yap" onclick="doLogout()"><svg class="ic"><use href="#i-logout"/></svg></button>
     </header>
 
     <!-- PORTFÖY ÖN BİLGİ -->
-    <section id="view-quick" class="view">
+    <!-- ANA SAYFA -->
+    <section id="view-home" class="view">
+      <div class="pageHead">
+        <div><h1 id="homeHello">Merhaba</h1><p id="homeDate"></p></div>
+        <div class="headActions">
+          <button class="btn ghost" onclick="exportRemindersIcs()"><svg class="ic"><use href="#i-cal"/></svg>Tümünü Takvime Aktar</button>
+          <button class="btn primary" onclick="activateTab('contract')"><svg class="ic"><use href="#i-plus"/></svg>Sözleşme Hazırla</button>
+        </div>
+      </div>
+      <div class="kpiRow" id="homeKpis"></div>
+      <div class="quickStart">
+        <span class="muted small">Hızlı başlat:</span>
+        <button class="chipBtn" onclick="startContractOfType('kira')">Kira Sözleşmesi</button>
+        <button class="chipBtn" onclick="startContractOfType('satisVaadi')">Satış Vaadi</button>
+        <button class="chipBtn" onclick="startContractOfType('alimSatim')">Alım Satım / Kapora</button>
+        <button class="chipBtn" onclick="startContractOfType('yerGosterme')">Yer Gösterme</button>
+        <button class="chipBtn" onclick="startContractOfType('yetkiSatis')">Satış Yetki</button>
+        <button class="chipBtn" onclick="startContractOfType('yetkiKiralama')">Kiralama Yetki</button>
+        <button class="chipBtn" onclick="activateTab('quick')">Portföy Ön Bilgi</button>
+      </div>
+      <div class="twoCol">
+        <div class="card">
+          <div class="cardHead"><h2><svg class="ic"><use href="#i-bell"/></svg> Hatırlatmalar</h2>
+            <div class="segBtns" id="remFilters">
+              <button data-rf="all" class="on">Tümü</button><button data-rf="late">Gecikmiş</button><button data-rf="7">7 gün</button><button data-rf="30">30 gün</button><button data-rf="done">Tamamlanan</button>
+            </div>
+          </div>
+          <div id="remList" class="remList"></div>
+          <p class="muted small">Hatırlatmalar kayıtlı sözleşmelerdeki vade, senet, fındık/altın teslimi, tapu ve noter tarihleri, kira yılı, tahliye, yetki ve yer gösterme takip süreleri ile cari alacak vadelerinden otomatik oluşur. "Takvime ekle" ile telefonun takviminde alarm kurabilirsiniz.</p>
+        </div>
+        <div class="card">
+          <div class="cardHead"><h2>Son Sözleşmeler</h2><button class="linkBtn" onclick="activateTab('archive')">Tümü</button></div>
+          <div id="homeRecent" class="recList"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-quick" class="view hide">
       <div class="pageHead">
         <div><h1>Portföy Ön Bilgi</h1><p>Mal sahibiyle ilk görüşmede taşınmaz bilgilerini topla, tek tuşla sözleşmeye aktar.</p></div>
         <div class="headActions">
@@ -661,6 +704,7 @@
 
   <!-- Mobil alt menü -->
   <nav class="bottomNav" aria-label="Alt menü">
+    <button class="navItem" data-nav="home"><svg class="ic"><use href="#i-home"/></svg><span>Ana Sayfa</span><i class="dotBadge" id="bnRemCount"></i></button>
     <button class="navItem" data-nav="quick"><svg class="ic"><use href="#i-clip"/></svg><span>Ön Bilgi</span></button>
     <button class="navItem" data-nav="contract"><svg class="ic"><use href="#i-file"/></svg><span>Sözleşme</span></button>
     <button class="navItem" data-nav="archive"><svg class="ic"><use href="#i-box"/></svg><span>Arşiv</span></button>

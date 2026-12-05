@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
+import android.provider.CalendarContract;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
@@ -191,6 +192,30 @@ public class MainActivity extends Activity {
                 toast("İndirilenler klasörüne kaydedildi: " + safeName(name));
             } catch (Exception e) {
                 toast("Kaydedilemedi: " + e.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public void addCalendarEvent(String title, String description, String isoDate) {
+            try {
+                String[] p = isoDate.split("-");
+                java.util.Calendar c = java.util.Calendar.getInstance();
+                c.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2]), 9, 0, 0);
+                Intent i = new Intent(Intent.ACTION_INSERT)
+                        .setData(CalendarContract.Events.CONTENT_URI)
+                        .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, c.getTimeInMillis())
+                        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, c.getTimeInMillis() + 30 * 60 * 1000)
+                        .putExtra(CalendarContract.Events.TITLE, title)
+                        .putExtra(CalendarContract.Events.DESCRIPTION, description);
+                runOnUiThread(() -> {
+                    try {
+                        startActivity(i);
+                    } catch (Exception e) {
+                        toast("Takvim uygulaması bulunamadı.");
+                    }
+                });
+            } catch (Exception e) {
+                toast("Takvime eklenemedi: " + e.getMessage());
             }
         }
 

@@ -886,8 +886,180 @@ function newDraft() {
   startNewContract();
 }
 
+/* ---------- Ana sayfa ve hatırlatmalar ---------- */
+let homeQueued = false;
+function renderHomeSoon() { if (homeQueued) return; homeQueued = true; setTimeout(() => { homeQueued = false; renderHome(); }, 0); }
+const REM_DONE_KEY = "emlakHatirlatmaTamam";
+const REM_PAST_DAYS = 90, REM_AHEAD_DAYS = 60;
+let remFilter = "all";
+function dayStart(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+function fmtDate(d) { return d.toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric" }); }
+function isoDay(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+function daysFromToday(d) { return Math.round((dayStart(d) - dayStart(new Date())) / 86400000); }
+// "6 ay", "1 yıl", "45 gün" veya tarih → başlangıca eklenmiş bitiş tarihi
+function addDuration(start, text) {
+  const t = String(text || "");
+  const direct = parseTrDate(t);
+  if (direct) return direct;
+  if (!start) return null;
+  let m = t.match(/(\d+)\s*(yıl|yil|sene)/i);
+  if (m) return addMonths(start, 12 * +m[1]);
+  m = t.match(/(\d+)\s*ay/i);
+  if (m) return addMonths(start, +m[1]);
+  m = t.match(/(\d+)\s*gün/i);
+  if (m) { const d = new Date(start); d.setDate(d.getDate() + +m[1]); return d; }
+  return null;
+}
+function getRemDone() { try { return new Set(JSON.parse(localStorage.getItem(REM_DONE_KEY) || "[]")); } catch (e) { return new Set(); } }
+function setRemDone(set) { try { localStorage.setItem(REM_DONE_KEY, JSON.stringify([...set].slice(-2000))); } catch (e) {} }
+function buildReminders() {
+  const out = [];
+  const add = (r) => { if (r.date && !isNaN(r.date)) out.push({ ...r, key: `${r.ref}|${r.kind}|${isoDay(r.date)}` }); };
+  for (const d of getDrafts().filter(isRealContractRecord)) {
+    const no = d.sozlesmeNo, t = d.contractType, p1 = d.party1Name || "", p2 = d.party2Name || "";
+    const base = { ref: no, no, type: t, open: no };
+    if (t === "alimSatim" || t === "satisVaadi") {
+      let rows = [];
+      try { rows = JSON.parse(d.alimSatimTaksitler || "[]") || []; } catch (e) {}
+      rows.forEach((x, i) => {
+        const dt = parseTrDate(x && x.tarih);
+        if (!dt) return;
+        const what = x.tur === "Urun" ? `${x.miktar || ""} ${trLower(d.ayniUrun || "fındık")} teslimi` : x.tur === "Altin" ? `${x.miktar || ""} altın ödemesi` : `${x.tutar || ""} ödeme`;
+        const senet = /ayrı senet/.test(d.alimSatimSenet || "") && x.tur !== "Urun" && x.tur !== "Altin";
+        add({ ...base, kind: "vade" + i, date: dt, icon: x.tur === "Urun" ? "🌰" : x.tur === "Altin" ? "🪙" : "💰", title: `${i + 1}. vade: ${what}${senet ? " (senet)" : ""}`, who: p2, phone: d.party2Tel });
+      });
+      if (parseTrDate(d.alimSatimDevirTarihi)) add({ ...base, kind: "tapu", date: parseTrDate(d.alimSatimDevirTarihi), icon: "🏛️", title: "Tapu devri", who: `${p1} → ${p2}`, phone: d.party1Tel });
+      if (parseTrDate(d.alimSatimTeslimTarihi)) add({ ...base, kind: "teslim", date: parseTrDate(d.alimSatimTeslimTarihi), icon: "🔑", title: "Taşınmazın fiili teslimi", who: `${p1} → ${p2}`, phone: d.party1Tel });
+      if (t === "satisVaadi" && parseTrDate(d.satisVaadiNoterTarihi)) add({ ...base, kind: "noter", date: parseTrDate(d.satisVaadiNoterTarihi), icon: "📜", title: "Notere gidilecek son gün (satış vaadi)", who: `${p1} / ${p2}`, phone: d.party1Tel });
+    }
+    if (t === "kira") {
+      const start = parseTrDate(d.kiraBaslangic);
+      if (start) {
+        // Bir sonraki (veya yakın geçmişteki) kira yılı dönümü: artış ve uzama/bildirim zamanı
+        const now = dayStart(new Date());
+        for (let y = 1; y <= 30; y++) {
+          const ann = addMonths(start, 12 * y);
+          const diff = daysFromToday(ann);
+          if (diff < -REM_PAST_DAYS) continue;
+          if (diff > 400) break;
+          add({ ...base, kind: "kirayil" + y, date: ann, icon: "📈", title: `Kira ${y}. yılını dolduruyor — artış (TÜFE 12 aylık ort.) ve yenileme`, who: `${p1} / ${p2}`, phone: d.party2Tel });
+          const notice = new Date(ann); notice.setDate(notice.getDate() - 15);
+          if (notice >= now || daysFromToday(notice) >= -REM_PAST_DAYS) add({ ...base, kind: "kirabildirim" + y, date: notice, icon: "✉️", title: "Kira yılı bitimine 15 gün: kiracı fesih bildirimi süresi (TBK 347)", who: p2, phone: d.party2Tel });
+        }
+      }
+      const end = parseTrDate(d.kiraBitis);
+      if (end) add({ ...base, kind: "kirabitis", date: end, icon: "🏁", title: "Kira sözleşmesi süresi bitiyor", who: `${p1} / ${p2}`, phone: d.party2Tel });
+    }
+    if (t === "tahliye" && parseTrDate(d.tahliyeTarihi)) add({ ...base, kind: "tahliye", date: parseTrDate(d.tahliyeTarihi), icon: "🚪", title: "Taahhüt edilen tahliye tarihi (1 ay içinde icra takibi yapılabilir)", who: p2, phone: d.party2Tel });
+    if (t === "yetkiSatis" || t === "yetkiKiralama") {
+      const end = addDuration(parseTrDate(d.tarih), d.yetkiSuresi);
+      if (end) add({ ...base, kind: "yetki", date: end, icon: "📝", title: `${t === "yetkiSatis" ? "Satış" : "Kiralama"} yetkisinin süresi doluyor — yenileme görüşmesi`, who: p1, phone: d.party1Tel });
+    }
+    if (t === "yerGosterme") {
+      const end = addDuration(parseTrDate(d.yerGostermeTarihi) || parseTrDate(d.tarih), d.yerGostermeTakipSuresi);
+      if (end) add({ ...base, kind: "takip", date: end, icon: "👁️", title: "Yer gösterme takip süresi bitiyor (doğrudan işlem kontrolü)", who: p2, phone: d.party2Tel });
+    }
+  }
+  for (const c of getCariRecords()) {
+    if (c.durum !== "bekliyor") continue;
+    const dt = parseTrDate(c.vade);
+    if (!dt) continue;
+    add({ ref: c.id, kind: "cari", date: dt, icon: c.tur === "gider" ? "📤" : "📥", title: `${CARI_TUR[c.tur] || c.tur}: ${c.tutar || money(c.tutarNum)} — ${c.kategori || ""}`, who: c.kisi, no: c.sozlesmeNo || "", cari: c.id });
+  }
+  const done = getRemDone();
+  return out
+    .map((r) => ({ ...r, diff: daysFromToday(r.date), done: done.has(r.key) }))
+    .filter((r) => r.diff >= -REM_PAST_DAYS && r.diff <= REM_AHEAD_DAYS)
+    .sort((a, b) => a.date - b.date);
+}
+function remWhen(diff) {
+  if (diff === 0) return "Bugün";
+  if (diff === 1) return "Yarın";
+  if (diff < 0) return `${-diff} gün gecikti`;
+  return `${diff} gün sonra`;
+}
+function renderHome() {
+  const box = $("remList");
+  if (!box) return;
+  const all = buildReminders();
+  const open = all.filter((r) => !r.done);
+  const late = open.filter((r) => r.diff < 0), soon7 = open.filter((r) => r.diff >= 0 && r.diff <= 7), soon30 = open.filter((r) => r.diff >= 0 && r.diff <= 30);
+  const urgent = late.length + open.filter((r) => r.diff === 0).length;
+  if ($("navRemCount")) $("navRemCount").textContent = urgent || "";
+  if ($("bnRemCount")) $("bnRemCount").classList.toggle("on", urgent > 0);
+  const now = new Date();
+  if ($("homeHello")) $("homeHello").textContent = currentUser?.ad ? `Merhaba, ${currentUser.ad}` : "Merhaba";
+  if ($("homeDate")) $("homeDate").textContent = now.toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + (urgent ? ` • ${urgent} acil hatırlatma` : "");
+  // Özet kartları
+  const drafts = getDrafts().filter(isRealContractRecord);
+  const thisMonth = drafts.filter((d) => { const t = parseTrDate(d.tarih); return t && t.getMonth() === now.getMonth() && t.getFullYear() === now.getFullYear(); }).length;
+  let alacak = 0, gelirAy = 0, giderAy = 0;
+  getCariRecords().forEach((x) => {
+    const n = Number(x.tutarNum || cariAmount(x.tutar) || 0), t = parseTrDate(x.tarih);
+    if (x.durum === "iptal") return;
+    if (x.tur === "alacak" && x.durum !== "tamam") alacak += n;
+    if (t && t.getMonth() === now.getMonth() && t.getFullYear() === now.getFullYear()) {
+      if (x.tur === "gider") giderAy += n; else if (x.tur === "gelir" || x.tur === "tahsilat") gelirAy += n;
+    }
+  });
+  const kpi = (label, v, cls = "", nav = "") => `<div class="kpi ${cls}"${nav ? ` data-act="hnav" data-to="${nav}" role="button"` : ""}><span>${label}</span><b>${v}</b></div>`;
+  $("homeKpis").innerHTML = kpi("Gecikmiş hatırlatma", late.length, late.length ? "kpiBad" : "", "") + kpi("Önümüzdeki 7 gün", soon7.length, soon7.length ? "kpiWarn" : "") + kpi("Bu ay sözleşme", `${thisMonth}<small> / ${drafts.length} toplam</small>`, "", "archive") + kpi("Bu ay net (cari)", money(gelirAy - giderAy), gelirAy - giderAy < 0 ? "kpiBad" : "", "cari") + kpi("Bekleyen alacak", money(alacak), "", "cari");
+  // Filtre
+  document.querySelectorAll("#remFilters [data-rf]").forEach((b) => b.classList.toggle("on", b.dataset.rf === remFilter));
+  const list = remFilter === "late" ? late : remFilter === "7" ? soon7 : remFilter === "30" ? soon30 : remFilter === "done" ? all.filter((r) => r.done) : open;
+  box.innerHTML = list.length ? list.map((r) => {
+    const cls = r.done ? "done" : r.diff < 0 ? "late" : r.diff <= 7 ? "soon" : "";
+    const tel = String(r.phone || "").replace(/[^\d+]/g, "");
+    return `<div class="rem ${cls}"><div class="remIcon">${r.icon}</div><div class="remBody"><div class="remTitle">${esc(r.title)}</div><div class="remMeta"><b>${esc(fmtDate(r.date))}</b> • ${esc(remWhen(r.diff))}${r.who ? " • " + esc(r.who) : ""}${r.no ? ` • <span class="mono">${esc(r.no)}</span>` : ""}</div></div><div class="remActions">${tel ? `<a class="iconBtn" href="tel:${esc(tel)}" title="Ara"><svg class="ic"><use href="#i-phone"/></svg></a>` : ""}<button class="iconBtn" title="Takvime ekle" data-act="rcal" data-key="${esc(r.key)}"><svg class="ic"><use href="#i-cal"/></svg></button>${r.cari ? `<button class="btn ghost sm" data-act="rcari" data-id="${esc(r.cari)}">Aç</button>` : `<button class="btn ghost sm" data-act="ropen" data-no="${esc(r.open)}">Aç</button>`}<button class="btn sm ${r.done ? "ghost" : "ok"}" data-act="rdone" data-key="${esc(r.key)}" title="${r.done ? "Geri al" : "Tamamlandı"}"><svg class="ic"><use href="#i-check"/></svg>${r.done ? "Geri al" : ""}</button></div></div>`;
+  }).join("") : `<div class="empty">${remFilter === "done" ? "Tamamlanan hatırlatma yok." : "Bu aralıkta hatırlatma yok. 🎉"}</div>`;
+  // Son sözleşmeler
+  const rec = $("homeRecent");
+  if (rec) {
+    const last = drafts.slice().sort((a, b) => parseSyncTime(b) - parseSyncTime(a)).slice(0, 6);
+    rec.innerHTML = last.length ? last.map((x) => `<div class="rec"><div class="recMain"><span class="typeBadge ${esc(x.contractType)}">${esc(TYPE_SHORT[x.contractType] || "SÖZ")}</span><div><div class="recTitle">${esc(recordTitle(x))}</div><div class="recMeta"><span class="mono">${esc(x.sozlesmeNo)}</span> • ${esc(x.tarih || "")}</div></div></div><div class="recActions"><button class="btn ghost sm" data-act="open" data-no="${esc(x.sozlesmeNo)}">Aç</button></div></div>`).join("") : '<div class="empty">Henüz sözleşme yok. Yukarıdaki "Hızlı başlat" ile ilk sözleşmenizi hazırlayın.</div>';
+  }
+}
+function toggleRemDone(key) {
+  const s = getRemDone();
+  if (s.has(key)) s.delete(key); else s.add(key);
+  setRemDone(s);
+  renderHome();
+}
+function startContractOfType(t) {
+  if (formHasUserData() && !confirm("Formdaki kaydedilmemiş bilgiler temizlenip yeni sözleşme açılsın mı?")) return;
+  editingExistingNo = "";
+  setData(defaultData(t));
+  activateTab("form");
+}
+/* Takvim: Android'de telefonun takvim uygulaması, tarayıcıda Google Takvim; toplu aktarım .ics dosyası */
+function remDescription(r) { return [r.title, r.who, r.no ? "Sözleşme No: " + r.no : "", "Emlak Sözleşmem"].filter(Boolean).join("\n"); }
+function addReminderToCalendar(key) {
+  const r = buildReminders().find((x) => x.key === key);
+  if (!r) return;
+  const title = `${r.icon} ${r.title}`;
+  if (NATIVE && NATIVE.addCalendarEvent) { NATIVE.addCalendarEvent(title, remDescription(r), isoDay(r.date)); return; }
+  const d1 = isoDay(r.date).replace(/-/g, ""), next = new Date(r.date); next.setDate(next.getDate() + 1);
+  const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${d1}/${isoDay(next).replace(/-/g, "")}&details=${encodeURIComponent(remDescription(r))}`;
+  window.open(url, "_blank", "noopener");
+}
+function icsEscape(s) { return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
+function exportRemindersIcs() {
+  const list = buildReminders().filter((r) => !r.done && r.diff >= 0);
+  if (!list.length) { toast("Aktarılacak yaklaşan hatırlatma yok.", "info"); return; }
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  const ev = list.map((r) => {
+    const d1 = isoDay(r.date).replace(/-/g, ""), n = new Date(r.date); n.setDate(n.getDate() + 1);
+    return ["BEGIN:VEVENT", `UID:${icsEscape(r.key)}@emlaksozlesmem`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${d1}`, `DTEND;VALUE=DATE:${isoDay(n).replace(/-/g, "")}`, `SUMMARY:${icsEscape(r.title)}`, `DESCRIPTION:${icsEscape(remDescription(r))}`,
+      "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEscape(r.title)}`, "TRIGGER:-PT15H", "END:VALARM",
+      "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEscape(r.title)}`, "TRIGGER:PT9H", "END:VALARM", "END:VEVENT"].join("\r\n");
+  });
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Emlak Sozlesmem//TR", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Emlak Sözleşmem", ...ev, "END:VCALENDAR"].join("\r\n");
+  downloadBlob(new Blob([ics], { type: "text/calendar" }), "emlak-hatirlatmalar.ics");
+  toast(`${list.length} hatırlatma takvim dosyasına aktarıldı. Dosyayı açıp takviminize ekleyin.`, "success", 5000);
+}
+
 /* ---------- Görünüm / gezinme ---------- */
-const VIEW_TITLES = { quick: "Portföy Ön Bilgi", contract: "Sözleşme", archive: "Arşiv", cari: "Kasa / Cari", admin: "Kullanıcılar" };
+const VIEW_TITLES = { home: "Ana Sayfa", quick: "Portföy Ön Bilgi", contract: "Sözleşme", archive: "Arşiv", cari: "Kasa / Cari", admin: "Kullanıcılar" };
 function activateTab(name) {
   const isStep = ["form", "details", "sign"].includes(name);
   const view = isStep ? "contract" : name === "contract" ? "contract" : name;
@@ -907,6 +1079,7 @@ function activateTab(name) {
   if (view === "archive") { renderSaved(); syncFirebaseToLocal(true); }
   if (view === "cari") { renderCariList(); syncCariFirebaseToLocal(true); }
   if (view === "quick") renderQuickList();
+  if (view === "home") renderHome();
   if (view === "admin") loadUsersList();
 }
 function togglePreview(open) {
@@ -951,6 +1124,7 @@ async function saveDraft(ev) {
 function recordTitle(x) { return [x.party1Name, x.party2Name].filter(Boolean).join(" / ") || "İsimsiz taraflar"; }
 let archiveTypeFilter = "";
 function renderSaved() {
+  renderHomeSoon();
   fillTahliyeSourceOptions();
   const all = getDrafts().filter(isRealContractRecord);
   if ($("navArchiveCount")) $("navArchiveCount").textContent = all.length || "";
@@ -1307,6 +1481,7 @@ function populateCariAgentFilter(all) {
   if (cur && names[cur]) sel.value = cur;
 }
 function renderCariList() {
+  renderHomeSoon();
   const all = getCariRecords();
   populateCariAgentFilter(all);
   let arr = all.slice().sort((a, b) => parseSyncTime(b) - parseSyncTime(a));
@@ -1706,7 +1881,7 @@ async function doLogout() {
 function applyRoleVisibility() {
   const isAdmin = currentUser?.rol === "admin";
   document.querySelectorAll(".adminOnly").forEach((el) => el.classList.toggle("hide", !isAdmin));
-  if (!isAdmin && document.body.dataset.view === "admin") activateTab("quick");
+  if (!isAdmin && document.body.dataset.view === "admin") activateTab("home");
 }
 async function initAuthGate() {
   try {
@@ -1728,6 +1903,7 @@ async function initAuthGate() {
         $("userBar").classList.remove("hide"); $("mobileLogout").classList.remove("hide");
         $("userBarName").textContent = currentUser.ad;
         $("userBarRole").textContent = currentUser.rol === "admin" ? "Yönetici" : "Danışman";
+        renderHomeSoon();
         $("userAvatar").textContent = (currentUser.ad || "?").trim().charAt(0).toLocaleUpperCase("tr-TR");
         applyRoleVisibility();
         syncFirebaseToLocal(true).then(() => { if (!editingExistingNo) { setVal("sozlesmeNo", nextContractNo(val("contractType"))); render(); } });
@@ -1836,6 +2012,8 @@ function bindEvents() {
     else if (CONTRACT_FIELD_SET.has(id)) scheduleRender();
   });
   document.addEventListener("click", (e) => {
+    const rf = e.target.closest("[data-rf]");
+    if (rf) { remFilter = rf.dataset.rf; renderHome(); return; }
     const td = e.target.closest("[data-tdel]");
     if (td) { removeTaksit(+td.dataset.tdel); return; }
     const fee = e.target.closest("[data-fee-target]");
@@ -1844,6 +2022,11 @@ function bindEvents() {
     if (!b) return;
     const { act, no, id } = b.dataset;
     if (act === "open") loadDraft(no);
+    else if (act === "ropen") { loadDraft(no); activateTab("details"); }
+    else if (act === "rcari") { activateTab("cari"); editCari(id); }
+    else if (act === "rdone") toggleRemDone(b.dataset.key);
+    else if (act === "rcal") addReminderToCalendar(b.dataset.key);
+    else if (act === "hnav") { if (b.dataset.to) activateTab(b.dataset.to); }
     else if (act === "del") deleteDraft(no);
     else if (act === "tahliye") applyTahliyeData(findDraft(no));
     else if (act === "ftype") { setVal("archiveType", b.dataset.type); renderSaved(); }
@@ -1867,7 +2050,7 @@ window.appBack = function () {
   if (document.body.classList.contains("previewOpen")) { togglePreview(false); return true; }
   const view = document.body.dataset.view;
   if (view === "contract" && document.body.dataset.step !== "form") { activateTab(document.body.dataset.step === "sign" ? "details" : "form"); return true; }
-  if (view && view !== "quick") { activateTab("quick"); return true; }
+  if (view && view !== "home") { activateTab("home"); return true; }
   return false;
 };
 
@@ -1890,7 +2073,7 @@ function registerServiceWorker() {
   clearCariForm();
   renderSaved();
   renderQuickList();
-  activateTab("quick");
+  activateTab("home");
   initAuthGate();
   registerServiceWorker();
   try {
