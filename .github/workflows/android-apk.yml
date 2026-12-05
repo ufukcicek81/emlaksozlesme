@@ -28,24 +28,26 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      # İsteğe bağlı sabit imza anahtarı (güncellemelerin eski sürümün üzerine kurulabilmesi için).
-      # Repo Settings > Secrets > Actions: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
-      # ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. Yoksa APK debug anahtarıyla imzalanır.
+      # Sabit imza anahtarı: android/release.keystore repoda şifreli durur; şifresi GitHub'da
+      # Settings > Secrets and variables > Actions > ANDROID_KEYSTORE_PASSWORD olarak saklanır.
+      # Şifre yoksa APK geçici (debug) anahtarla imzalanır ve güncellemeler eskinin üstüne kurulamaz.
       - name: İmza anahtarını hazırla
         env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          if [ -n "$KS_PASS" ]; then
+            echo "ANDROID_KEYSTORE_FILE=$GITHUB_WORKSPACE/android/release.keystore" >> "$GITHUB_ENV"
+            echo "IMZA=Sabit imza anahtarı (güncellemeler eski sürümün üstüne kurulur)" >> "$GITHUB_ENV"
+          else
+            echo "IMZA=GEÇİCİ imza (ANDROID_KEYSTORE_PASSWORD tanımlı değil; kurmadan önce eski sürümü kaldırın)" >> "$GITHUB_ENV"
           fi
 
       - name: APK derle
         working-directory: android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: emlak
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: gradle --no-daemon assembleRelease
 
       - name: APK adını düzenle
@@ -64,5 +66,6 @@ jobs:
           target_commitish: ${{ github.sha }}
           body: |
             Telefona indirip kurun (Ayarlar > Bilinmeyen kaynaklardan yüklemeye izin verin).
+            İmza: ${{ env.IMZA }}
             Kaynak: ${{ github.ref_name }} @ ${{ github.sha }}
           files: EmlakSozlesmem-*.apk

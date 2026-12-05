@@ -1535,8 +1535,9 @@ async function pushRecord(coll, rec) {
 // Silinen kayıt bulutta "deleted" işaretiyle tutulur ki diğer cihazlarda geri gelmesin
 function removeRecord(coll, id) {
   const c = CRM_COLLS[coll];
+  const old = readJson(c.key).find((x) => x.id === id) || {};
   writeJson(c.key, readJson(c.key).filter((x) => x.id !== id));
-  pushRecord(coll, { id, deleted: true, updatedAtIso: new Date().toISOString() });
+  pushRecord(coll, { id, deleted: true, olusturanAd: old.olusturanAd || "", olusturanEmail: old.olusturanEmail || "", updatedAtIso: new Date().toISOString() });
 }
 async function syncCollection(coll) {
   const c = CRM_COLLS[coll];
@@ -1805,9 +1806,14 @@ async function deleteCariFromFirebase(id) {
 }
 async function syncCariFirebaseToLocal(silent = true) {
   try {
+    if (!currentUser) return false;
     const { db, fs } = await firebaseDb();
-    const snap = await fs.getDocs(fs.collection(db, "cariKayitlari"));
-    const map = new Map(getCariRecords().map((x) => [x.id, x]));
+    const admin = currentUser.rol === "admin";
+    const col = fs.collection(db, "cariKayitlari");
+    const snap = await fs.getDocs(admin ? col : fs.query(col, fs.where("olusturanEmail", "==", currentUser.email)));
+    // Danışman cihazında başkalarının cari kayıtları tutulmaz
+    const local = getCariRecords().filter((x) => admin || !x.olusturanEmail || x.olusturanEmail === currentUser.email);
+    const map = new Map(local.map((x) => [x.id, x]));
     let n = 0;
     snap.forEach((d) => {
       const r = { ...d.data(), id: d.id }; n++;
@@ -2052,17 +2058,13 @@ function fillSampleRent() {
 
 /* ---------- Giriş / kullanıcılar ---------- */
 let currentUser = null;
+// Kendi kendine kayıt olan hesap pasif açılır; yönetici "Aktif Et" diyene kadar veri göremez (firestore.rules).
 async function ensureUserProfile(user) {
   const { db, fs } = await firebaseDb();
   const ref = fs.doc(db, "kullanicilar", user.uid);
   const snap = await fs.getDoc(ref);
   if (snap.exists()) return { id: user.uid, ...snap.data() };
-  let isFirstAdmin = false;
-  try {
-    const qs = await fs.getDocs(fs.query(fs.collection(db, "kullanicilar"), fs.where("rol", "==", "admin"), fs.limit(1)));
-    isFirstAdmin = qs.empty;
-  } catch (e) { console.warn("Yönetici kontrolü yapılamadı", e); }
-  const profile = { ad: (user.email || "").split("@")[0], email: user.email, rol: isFirstAdmin ? "admin" : "danisman", aktif: true, createdAt: new Date().toISOString() };
+  const profile = { ad: (user.email || "").split("@")[0], email: user.email, rol: "danisman", aktif: false, onayBekliyor: true, createdAt: new Date().toISOString() };
   await fs.setDoc(ref, profile);
   return { id: user.uid, ...profile };
 }
@@ -2164,7 +2166,7 @@ async function initAuthGate() {
       }
       try {
         const profile = await ensureUserProfile(user);
-        if (profile.aktif === false) { showAuthError("Hesabınız pasif durumda. Yöneticinizle iletişime geçin."); await doLogout(); return; }
+        if (profile.aktif === false) { showAuthError(profile.onayBekliyor ? "Hesabınız oluşturuldu; yöneticinin onaylaması bekleniyor." : "Hesabınız pasif durumda. Yöneticinizle iletişime geçin."); await doLogout(); return; }
         currentUser = { uid: user.uid, email: user.email, ad: profile.ad || user.email, rol: profile.rol || "danisman" };
         showAuthError("");
         $("authOverlay").classList.add("hide");
@@ -2226,15 +2228,15 @@ async function loadUsersList() {
     arr.sort((a, b) => (a.ad || "").localeCompare(b.ad || "", "tr"));
     $("userList").innerHTML = arr.length ? arr.map((u) => {
       const self = u.id === currentUser.uid;
-      const btn = self ? '<span class="muted small">Siz</span>' : `<button class="btn sm ${u.aktif === false ? "ok" : "ghost danger"}" data-act="utoggle" data-id="${esc(u.id)}" data-active="${u.aktif === false ? "1" : "0"}">${u.aktif === false ? "Aktif Et" : "Pasif Yap"}</button>`;
-      return `<div class="rec"><div class="recMain"><div class="avatar">${esc((u.ad || u.email || "?").charAt(0).toLocaleUpperCase("tr-TR"))}</div><div><div class="recTitle">${esc(u.ad || u.email || "-")}</div><div class="recMeta"><span class="pill role ${u.rol === "admin" ? "admin" : ""}">${u.rol === "admin" ? "Yönetici" : "Danışman"}</span>${u.aktif === false ? '<span class="pill off">Pasif</span>' : ""}${esc(u.email || "")}</div></div></div><div class="recActions">${btn}</div></div>`;
+      const btn = self ? '<span class="muted small">Siz</span>' : `<button class="btn sm ${u.aktif === false ? "ok" : "ghost danger"}" data-act="utoggle" data-id="${esc(u.id)}" data-active="${u.aktif === false ? "1" : "0"}">${u.aktif === false ? (u.onayBekliyor ? "Onayla" : "Aktif Et") : "Pasif Yap"}</button>`;
+      return `<div class="rec"><div class="recMain"><div class="avatar">${esc((u.ad || u.email || "?").charAt(0).toLocaleUpperCase("tr-TR"))}</div><div><div class="recTitle">${esc(u.ad || u.email || "-")}</div><div class="recMeta"><span class="pill role ${u.rol === "admin" ? "admin" : ""}">${u.rol === "admin" ? "Yönetici" : "Danışman"}</span>${u.aktif === false ? (u.onayBekliyor ? '<span class="pill warn">Onay bekliyor</span>' : '<span class="pill off">Pasif</span>') : ""}${esc(u.email || "")}</div></div></div><div class="recActions">${btn}</div></div>`;
     }).join("") : '<div class="empty">Henüz kullanıcı yok.</div>';
   } catch (e) { console.warn("Kullanıcı listesi alınamadı", e); $("userList").innerHTML = '<div class="empty">Kullanıcı listesi alınamadı.</div>'; }
 }
 async function toggleUserActive(uid, makeActive) {
   try {
     const { db, fs } = await firebaseDb();
-    await fs.updateDoc(fs.doc(db, "kullanicilar", uid), { aktif: makeActive });
+    await fs.updateDoc(fs.doc(db, "kullanicilar", uid), { aktif: makeActive, onayBekliyor: false });
     toast(makeActive ? "Kullanıcı aktif edildi." : "Kullanıcı pasif yapıldı.", "success");
     loadUsersList();
   } catch (e) { toast("Güncellenemedi: " + e.message, "error"); }

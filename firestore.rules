@@ -1,0 +1,73 @@
+rules_version = '2';
+
+// Emlak Sözleşmem — Firestore güvenlik kuralları
+// Firebase Console > Firestore Database > Kurallar (Rules) sekmesine yapıştırıp "Yayınla" deyin.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return request.auth.token.email; }
+    function profilePath() { return /databases/$(database)/documents/kullanicilar/$(request.auth.uid); }
+    function profile() { return get(profilePath()).data; }
+    // Yalnızca yöneticinin onayladığı (aktif) hesaplar veri görebilir
+    function active() { return signedIn() && exists(profilePath()) && profile().get('aktif', true) == true; }
+    function admin() { return active() && profile().get('rol', '') == 'admin'; }
+    function creatorOf(data) { return data.get('olusturanEmail', ''); }
+    function mineOrLegacy(data) { return creatorOf(data) == '' || creatorOf(data) == myEmail(); }
+    // Kaydı oluşturan kişi bilgisi sonradan değiştirilemez (boş olan eski kayıtlar hariç)
+    function creatorKept() {
+      return admin() || creatorOf(resource.data) == '' || creatorOf(request.resource.data) == creatorOf(resource.data);
+    }
+
+    // Kullanıcı profilleri
+    match /kullanicilar/{uid} {
+      allow read: if active() || (signedIn() && request.auth.uid == uid);
+      // Kendi kendine kayıt olan hesap pasif danışman olarak açılır; yönetici onaylar.
+      allow create: if admin()
+        || (signedIn() && request.auth.uid == uid
+            && request.resource.data.rol == 'danisman'
+            && request.resource.data.aktif == false);
+      // Kişi kendi rolünü / onay durumunu değiştiremez
+      allow update: if admin()
+        || (signedIn() && request.auth.uid == uid
+            && request.resource.data.get('rol', '') == resource.data.get('rol', '')
+            && request.resource.data.get('aktif', true) == resource.data.get('aktif', true));
+      allow delete: if admin();
+    }
+
+    // Sözleşmeler: ofisteki aktif kullanıcılar görür ve düzenler; yalnızca hazırlayan veya yönetici siler
+    match /sozlesmeler/{no} {
+      allow read, create: if active();
+      allow update: if active() && creatorKept();
+      allow delete: if admin() || (active() && mineOrLegacy(resource.data));
+    }
+
+    // Kasa / cari: danışman yalnızca kendi kayıtlarını görür; yönetici hepsini
+    match /cariKayitlari/{id} {
+      allow read: if admin() || (active() && creatorOf(resource.data) == myEmail());
+      allow create: if admin() || (active() && creatorOf(request.resource.data) == myEmail());
+      allow update, delete: if admin()
+        || (active() && creatorOf(resource.data) == myEmail()
+            && (request.method == 'delete' || creatorOf(request.resource.data) == myEmail()));
+    }
+
+    // Portföyler ve müşteriler: ofis içinde ortak; silme işareti yalnızca ekleyen veya yönetici koyabilir
+    match /portfoyler/{id} {
+      allow read, create: if active();
+      allow update: if active() && creatorKept()
+        && (request.resource.data.get('deleted', false) != true || admin() || mineOrLegacy(resource.data));
+      allow delete: if admin();
+    }
+    match /musteriler/{id} {
+      allow read, create: if active();
+      allow update: if active() && creatorKept()
+        && (request.resource.data.get('deleted', false) != true || admin() || mineOrLegacy(resource.data));
+      allow delete: if admin();
+    }
+
+    // Yukarıda izin verilmeyen her şey kapalı
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
