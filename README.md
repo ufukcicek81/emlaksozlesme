@@ -15,9 +15,9 @@ GitHub Pages üzerinde çalışan, telefona/tablete uygulama olarak eklenebilen 
 2. GitHub > Settings > Pages > Source: Deploy from a branch > Branch: main > Folder: / root > Save.
 3. Link: `https://ufukcicek81.github.io/emlaksozlesme/`
 
-Yeni sürüm yüklerken `index.html` ve `sw.js` içindeki `20261025` sürüm etiketini değiştirin; uygulama kendini otomatik günceller.
+Yeni sürüm yüklerken `index.html` ve `sw.js` içindeki `20261205` sürüm etiketini değiştirin; uygulama kendini otomatik günceller.
 
-## Güncelleme 20261025 — yeni arayüz ve hata düzeltmeleri
+## Güncelleme 20261205 — yeni arayüz ve hata düzeltmeleri
 - Yeni arayüz: masaüstünde sol menü + canlı önizleme, mobilde alt menü ve tam ekran önizleme.
 - Sözleşme hazırlama 3 adım: Taraflar & Taşınmaz → Şartlar → İmza.
 - Arşivde arama, türe göre filtre, JSON yedek indir/yükle; cari kayıtlarda arama ve filtre.

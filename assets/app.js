@@ -1,7 +1,7 @@
 /* Emlak Sözleşmem — uygulama mantığı */
 "use strict";
 
-const APP_VERSION = "20261025";
+const APP_VERSION = "20261205";
 const LOGO_SRC = "tasdemir-sozlesme-logo.jpg";
 const OFFICE_DEFAULTS = {
   yer: "Düzce / Cumayeri",

@@ -1,6 +1,6 @@
 // Emlak Sözleşmem service worker: önce ağ, bağlantı yoksa önbellek (çevrimdışı açılış için).
-const CACHE = "emlak-sozlesmem-20261025";
-const CORE = ["./", "./index.html", "./assets/app.css?v=20261025", "./assets/app.js?v=20261025", "./tasdemir-sozlesme-logo.jpg", "./manifest.webmanifest?v=20261025", "./icon-192.png", "./icon-512.png"];
+const CACHE = "emlak-sozlesmem-20261205";
+const CORE = ["./", "./index.html", "./assets/app.css?v=20261205", "./assets/app.js?v=20261205", "./tasdemir-sozlesme-logo.jpg", "./manifest.webmanifest?v=20261205", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
